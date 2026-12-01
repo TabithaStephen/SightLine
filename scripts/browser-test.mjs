@@ -178,7 +178,13 @@ try {
   ok('first name proposed from the full name', f('firstName')?.value === 'Tabitha', f('firstName')?.value);
   ok('last name proposed from the full name', f('lastName')?.value === 'Stephen', f('lastName')?.value);
   ok('email proposed', f('email')?.value === PROFILE.email);
-  ok('confirm-email recognised separately and proposed', f('emailConfirm')?.value === PROFILE.email, f('emailConfirm')?.categoryLabel);
+  ok('confirm-email recognised as its own kind of field, not plain email',
+    f('emailConfirm')?.categoryId === 'emailConfirm' && f('emailConfirm')?.value === PROFILE.email
+    && /same email address again/i.test(f('emailConfirm')?.explanation || ''),
+    JSON.stringify({ category: f('emailConfirm')?.categoryId, explanation: f('emailConfirm')?.explanation?.slice(0, 60) }));
+  ok('the review tiles account for every field found',
+    view.summary.proposed + view.summary.blocked + view.summary.missing + view.summary.unmatched === view.summary.total,
+    JSON.stringify(view.summary));
   ok('date of birth formatted for a date input', f('dob')?.value === '1998-04-17', f('dob')?.value);
   ok('country mapped to the exact <option>', f('country')?.value === 'India', f('country')?.value);
   ok('"How did you hear about this role?" is not mistaken for a job title',

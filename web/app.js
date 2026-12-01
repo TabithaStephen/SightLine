@@ -351,7 +351,7 @@ function renderReview() {
     <div class="summary-bar">
       <div class="tile v"><b>${su.proposed}</b><span>Ready to fill</span></div>
       <div class="tile"><b>${su.total}</b><span>Fields found</span></div>
-      <div class="tile w"><b>${su.sensitive}</b><span>Protected</span></div>
+      <div class="tile w"><b>${su.blocked}</b><span>Protected</span></div>
       <div class="tile"><b>${su.missing + su.unmatched}</b><span>Left for you</span></div>
       <div class="tile g"><b>${approvedCount}</b><span>Approved</span></div>
     </div>

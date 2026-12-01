@@ -12,8 +12,11 @@
     "dev": "node --watch server/index.js",
     "demo": "node demo/demo-server.js",
     "both": "node scripts/run-all.mjs",
-    "test": "node scripts/smoke-test.mjs",
-    "test:browser": "node scripts/browser-test.mjs"
+    "test": "node scripts/test-all.mjs",
+    "test:browser": "node scripts/browser-test.mjs",
+    "test:ext": "node scripts/lint-extension.mjs",
+    "test:legacy": "node scripts/legacy-test.mjs",
+    "test:api": "node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

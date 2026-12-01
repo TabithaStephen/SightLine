@@ -81,7 +81,8 @@ const CATEGORIES = [
   },
   {
     id: 'emailConfirm', label: 'Confirm email', profileKey: 'email',
-    kw: [[/\b(confirm|repeat|re[\s_-]?enter|verify)\b.*\b(e[\s_-]?mail)\b/i, 12], [/\b(e[\s_-]?mail)\b.*\b(confirm|again|verification)\b/i, 12]],
+    inputTypes: ['email'],
+    kw: [[/\b(confirm|repeat|re[\s_-]?enter|verify)\b.*\b(e[\s_-]?mail)\b/i, 16], [/\b(e[\s_-]?mail)\b.*\b(confirm|again|verification)\b/i, 16]],
     explain: 'The same email address again, to check it was typed correctly.',
   },
   {
@@ -278,7 +279,7 @@ function classify(f) {
   }
   if (!best) return { category: null, confidence: 0 };
 
-  const confidence = Math.max(0.2, Math.min(0.99, best.score / 18));
+  const confidence = Math.max(0.2, Math.min(0.99, best.score / 21));
   return { category: best.cat, confidence: Number(confidence.toFixed(2)), signals: [...new Set(best.hits)] };
 }
 
@@ -330,11 +331,22 @@ function coerce(value, field, category) {
 
   if (category?.id === 'dob' || type === 'date') {
     const d = new Date(v);
-    if (!Number.isNaN(d.getTime())) {
-      const iso = d.toISOString().slice(0, 10);
-      if (type === 'date') return iso;
-      if (!ISO_DATE.test(v)) return iso;
-    }
+    if (Number.isNaN(d.getTime())) return v;
+    const yyyy = String(d.getFullYear());
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+
+    // A native date input always wants ISO, whatever the page shows the user.
+    if (type === 'date') return `${yyyy}-${mm}-${dd}`;
+
+    // A plain text box usually advertises the format it wants, in its
+    // placeholder or beside it. Give it exactly that, rather than ISO.
+    const hint = `${field.placeholder || ''} ${field.title || ''} ${field.describedBy || ''} ${field.label || ''}`;
+    const sep = (hint.match(/[dmy]\s*([/\-.])\s*[dmy]/i) || [])[1] || '/';
+    if (/d{1,2}\s*[/\-.]\s*m{1,2}\s*[/\-.]\s*y{2,4}/i.test(hint)) return [dd, mm, yyyy].join(sep);
+    if (/m{1,2}\s*[/\-.]\s*d{1,2}\s*[/\-.]\s*y{2,4}/i.test(hint)) return [mm, dd, yyyy].join(sep);
+    if (/y{4}\s*[/\-.]\s*m{1,2}\s*[/\-.]\s*d{1,2}/i.test(hint)) return [yyyy, mm, dd].join(sep);
+    return `${yyyy}-${mm}-${dd}`;
   }
   if (type === 'tel' || category?.id === 'phone') {
     const digits = v.replace(/[^\d+]/g, '');

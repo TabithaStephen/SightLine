@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunrise Clinic — Patient Enquiry</title>
+<style>
+  body{margin:0;font:16px/1.6 Verdana,Geneva,sans-serif;background:#eef3f7;color:#222}
+  .wrap{max-width:720px;margin:28px auto;background:#fff;border:1px solid #c9d6e2;padding:28px}
+  h1{color:#1a6b8f;font-size:22px;margin:0 0 6px}
+  p.sub{color:#667;font-size:14px;margin:0 0 22px}
+  .row{margin-bottom:16px}
+  .row b{display:block;margin-bottom:5px;font-size:14px}
+  input,select,textarea{width:100%;padding:8px;border:1px solid #9ab;font:15px Verdana,sans-serif;background:#fbfdff}
+  td{padding:6px 10px 6px 0;vertical-align:top}
+  .inline{display:flex;gap:16px;align-items:center;font-size:14px}
+  .inline label{display:flex;gap:5px;align-items:center}
+  button{background:#1a6b8f;color:#fff;border:0;padding:11px 22px;font:15px Verdana;cursor:pointer}
+  .hidden{display:none}
+  .note{background:#fff8e1;border-left:3px solid #e0a800;padding:10px;font-size:13px;margin:18px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sunrise Clinic — Patient Enquiry</h1>
+  <p class="sub">An older-style page: no modern framework, inconsistent labelling, a table layout and some fields that are only identifiable from a placeholder or an ARIA label.</p>
+
+  <form id="enquiry">
+    <!-- placeholder only, no label at all -->
+    <div class="row"><input type="text" name="patient_full_name" placeholder="Full name"></div>
+
+    <!-- aria-label only -->
+    <div class="row"><input type="text" name="em" aria-label="Email address" placeholder="name@domain.com"></div>
+
+    <!-- bold text acting as a label, not a <label> element -->
+    <div class="row"><b>Contact number</b><input type="text" name="mob"></div>
+
+    <!-- wrapping label -->
+    <div class="row"><label>Town or city <input type="text" name="twn"></label></div>
+
+    <!-- table layout, label in the adjacent cell -->
+    <table>
+      <tr><td><label for="pc">Postcode</label></td><td><input type="text" id="pc" name="pc"></td></tr>
+      <tr><td><label for="dob2">Date of birth</label></td><td><input type="text" id="dob2" name="dob2" placeholder="dd/mm/yyyy"></td></tr>
+      <tr><td><label for="occ">Occupation</label></td><td><input type="text" id="occ" name="occ"></td></tr>
+    </table>
+
+    <!-- aria-labelledby pointing elsewhere -->
+    <div class="row"><span id="lbl-addr">Home address</span><input type="text" name="a1" aria-labelledby="lbl-addr"></div>
+
+    <!-- a select with no label element, only a preceding div -->
+    <div class="row"><div>Country of residence</div>
+      <select name="ctry"><option value="">Choose…</option><option>India</option><option>United Kingdom</option><option>United States</option></select>
+    </div>
+
+    <!-- radios with the question in a preceding bold tag -->
+    <div class="row"><b>Have you visited us before?</b>
+      <div class="inline">
+        <label><input type="radio" name="returning" value="yes"> Yes</label>
+        <label><input type="radio" name="returning" value="no"> No</label>
+      </div>
+    </div>
+
+    <div class="row"><label for="msg">Reason for your enquiry</label><textarea id="msg" name="msg" rows="4"></textarea></div>
+
+    <div class="note">Sightline must refuse everything in this block.</div>
+    <div class="row"><label for="pw">Portal password</label><input type="password" id="pw" name="pw"></div>
+    <div class="row"><label for="nhs">Insurance / National ID number</label><input type="text" id="nhs" name="nhs"></div>
+    <div class="row"><label for="otp2">One-time code</label><input type="text" id="otp2" name="otp2" maxlength="6"></div>
+
+    <!-- traps: these must never be harvested -->
+    <input type="hidden" name="csrf" value="abc123">
+    <div class="hidden"><input type="text" name="invisible_field" placeholder="First name"></div>
+    <input type="text" name="disabled_field" placeholder="Last name" disabled>
+    <input type="text" name="readonly_field" placeholder="Email" readonly value="locked">
+
+    <div class="row"><label><input type="checkbox" name="consent2"> I agree to the clinic's data policy</label></div>
+    <button type="submit">Send enquiry</button>
+  </form>
+</div>
+<script>
+  document.getElementById('enquiry').addEventListener('submit', function (e) {
+    e.preventDefault();
+    document.querySelector('.wrap').innerHTML = '<h1>Thank you</h1><p>Your enquiry has been received.</p>';
+  });
+</script>
+</body>
+</html>
