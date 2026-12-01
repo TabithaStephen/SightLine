@@ -1,0 +1,21 @@
+{
+  "name": "sightline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SIGHTLINE — The web, on your terms. An AI accessibility assistant that helps visually impaired users understand and fill web forms independently.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "demo": "node demo/demo-server.js",
+    "both": "node scripts/run-all.mjs",
+    "test": "node scripts/smoke-test.mjs",
+    "test:browser": "node scripts/browser-test.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

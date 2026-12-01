@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sightline</title>
+<style>
+  :root {
+    --bg: #0a0812; --panel: #151120; --line: rgba(167,139,250,.16);
+    --ink: #ece9f6; --muted: #9a93b0; --violet: #a78bfa; --violet-2: #7c3aed;
+    --ok: #34d399; --warn: #fbbf24; --bad: #fb7185;
+  }
+  * { box-sizing: border-box; }
+  body {
+    width: 330px; margin: 0; padding: 16px;
+    background: radial-gradient(120% 80% at 50% 0%, #17122a 0%, var(--bg) 60%);
+    color: var(--ink);
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
+  .mark { width: 22px; height: 22px; border-radius: 7px; flex: 0 0 22px;
+    background: linear-gradient(140deg, var(--violet), var(--violet-2));
+    box-shadow: 0 0 16px rgba(139,92,246,.5); position: relative; }
+  .mark::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: #0a0812; }
+  h1 { font-size: 15px; margin: 0; letter-spacing: .02em; font-weight: 650; }
+  .tag { font-size: 11px; color: var(--muted); margin: 0 0 14px 31px; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: 0 0 8px; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  .status { font-weight: 600; font-size: 12.5px; }
+  .sub { color: var(--muted); font-size: 11.5px; margin-top: 3px; word-break: break-word; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 10px; }
+  .stat { background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); border-radius: 9px; padding: 7px 4px; text-align: center; }
+  .stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .stat.p b { color: var(--violet); } .stat.s b { color: var(--warn); }
+
+  label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .06em; }
+  input {
+    width: 100%; padding: 9px 11px; border-radius: 9px; background: #0d0a16;
+    border: 1px solid var(--line); color: var(--ink); font-size: 15px;
+    letter-spacing: .22em; text-transform: uppercase; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  input:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px; border-color: transparent; }
+
+  button {
+    width: 100%; padding: 10px; border-radius: 9px; border: 1px solid transparent;
+    font: inherit; font-weight: 620; cursor: pointer; margin-top: 8px;
+    transition: transform .12s ease, filter .18s ease, background .18s ease;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.1); }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary { background: linear-gradient(140deg, var(--violet), var(--violet-2)); color: #fff; box-shadow: 0 6px 20px rgba(124,58,237,.35); }
+  .ghost { background: rgba(255,255,255,.05); color: var(--ink); border-color: var(--line); }
+  .danger { background: rgba(251,113,133,.12); color: #ffa7b6; border-color: rgba(251,113,133,.3); }
+  .split { display: flex; gap: 7px; } .split button { margin-top: 8px; }
+
+  a { color: var(--violet); text-decoration: none; font-size: 11.5px; }
+  a:hover { text-decoration: underline; }
+  .foot { text-align: center; margin-top: 11px; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+  .hide { display: none !important; }
+  .msg { font-size: 11.5px; padding: 8px 10px; border-radius: 8px; margin-top: 8px; }
+  .msg.err { background: rgba(251,113,133,.11); color: #ffa7b6; border: 1px solid rgba(251,113,133,.25); }
+  .msg.good { background: rgba(52,211,153,.1); color: #86efc5; border: 1px solid rgba(52,211,153,.22); }
+</style>
+</head>
+<body>
+  <div class="brand"><div class="mark" aria-hidden="true"></div><h1>Sightline</h1></div>
+  <p class="tag">The web, on your terms.</p>
+
+  <div class="card">
+    <div class="row"><span class="dot" id="dot"></span><span class="status" id="status">Checking…</span></div>
+    <div class="sub" id="sub"></div>
+    <div class="stats hide" id="stats">
+      <div class="stat p"><b id="n-prop">0</b><span>Ready</span></div>
+      <div class="stat"><b id="n-total">0</b><span>Fields</span></div>
+      <div class="stat s"><b id="n-prot">0</b><span>Protected</span></div>
+    </div>
+  </div>
+
+  <div id="connect-view">
+    <div class="card">
+      <label for="code">Pairing code from dashboard</label>
+      <input id="code" maxlength="6" placeholder="ABC123" autocomplete="off" spellcheck="false"
+             aria-describedby="code-help">
+      <button class="primary" id="btn-connect">Connect &amp; scan this page</button>
+      <button class="ghost" id="btn-latest">Use my open dashboard session</button>
+      <p class="sub" id="code-help" style="margin-top:9px">Open the dashboard, enter your profile, then connect. Sightline reads the page but fills nothing until you approve.</p>
+    </div>
+  </div>
+
+  <div id="active-view" class="hide">
+    <div class="split">
+      <button class="ghost" id="btn-rescan">Re-scan</button>
+      <button class="danger" id="btn-disconnect">Disconnect</button>
+    </div>
+    <button class="primary" id="btn-dash">Open dashboard to approve</button>
+  </div>
+
+  <div id="msg-slot"></div>
+  <p class="foot">Never fills passwords, OTPs or payment details.<br>Never submits a form.</p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

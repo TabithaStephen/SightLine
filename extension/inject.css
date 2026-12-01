@@ -1,0 +1,59 @@
+/* Sightline — visual feedback injected into the external page.
+   Namespaced and !important so host-page CSS cannot hide it. */
+
+[data-sightline-state="filled"] {
+  outline: 3px solid #a78bfa !important;
+  outline-offset: 2px !important;
+  background-color: rgba(167, 139, 250, 0.12) !important;
+  border-radius: 4px !important;
+  transition: outline-color .4s ease, background-color .4s ease !important;
+  animation: sightline-pop .55s cubic-bezier(.22,1,.36,1) !important;
+}
+[data-sightline-state="protected"] {
+  outline: 2px dashed #fbbf24 !important;
+  outline-offset: 2px !important;
+}
+[data-sightline-state="failed"] {
+  outline: 3px solid #fb7185 !important;
+  outline-offset: 2px !important;
+}
+
+@keyframes sightline-pop {
+  0%   { box-shadow: 0 0 0 0 rgba(167,139,250,.55); }
+  100% { box-shadow: 0 0 0 14px rgba(167,139,250,0); }
+}
+
+#sightline-badge {
+  position: fixed !important;
+  z-index: 2147483600 !important;
+  right: 18px !important; bottom: 18px !important;
+  display: flex !important; align-items: center !important; gap: 10px !important;
+  padding: 12px 16px !important;
+  font: 600 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  color: #ece9f6 !important;
+  background: rgba(16, 13, 26, .93) !important;
+  border: 1px solid rgba(167, 139, 250, .38) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 18px 44px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.04) inset, 0 0 28px rgba(139,92,246,.22) !important;
+  backdrop-filter: blur(14px) !important;
+  max-width: 330px !important;
+  animation: sightline-slide .35s cubic-bezier(.22,1,.36,1) !important;
+}
+#sightline-badge .sl-dot {
+  width: 9px !important; height: 9px !important; flex: 0 0 9px !important;
+  border-radius: 50% !important; background: #a78bfa !important;
+  box-shadow: 0 0 10px #a78bfa !important;
+  animation: sightline-pulse 1.8s ease-in-out infinite !important;
+}
+#sightline-badge.sl-ok .sl-dot { background: #34d399 !important; box-shadow: 0 0 10px #34d399 !important; animation: none !important; }
+#sightline-badge.sl-warn .sl-dot { background: #fbbf24 !important; box-shadow: 0 0 10px #fbbf24 !important; animation: none !important; }
+#sightline-badge .sl-text { flex: 1 1 auto !important; }
+#sightline-badge .sl-sub { display: block !important; font-weight: 400 !important; opacity: .72 !important; font-size: 12px !important; margin-top: 2px !important; }
+
+@keyframes sightline-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes sightline-slide { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #sightline-badge, [data-sightline-state="filled"] { animation: none !important; }
+  #sightline-badge .sl-dot { animation: none !important; }
+}

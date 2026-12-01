@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en" data-contrast="normal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sightline — The web, on your terms</title>
+<meta name="description" content="An AI accessibility assistant that explains web forms and fills them in only after you approve.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%238b5cf6'/><circle cx='16' cy='16' r='6' fill='%2307060b'/><circle cx='16' cy='16' r='9' stroke='%23ece9f6' stroke-width='2' fill='none'/></svg>">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+
+<div class="shell">
+  <!-- ======================= rail ======================= -->
+  <aside class="rail">
+    <div class="brand">
+      <div class="mark" aria-hidden="true"></div>
+      <div>
+        <h1>SIGHTLINE</h1>
+        <p>The web, on your terms.</p>
+      </div>
+    </div>
+
+    <nav aria-label="Steps">
+      <ul class="steps" id="steps">
+        <li><button data-view="profile"  aria-current="step"><span class="num"><span>1</span></span><span class="slab">Your profile</span></button></li>
+        <li><button data-view="connect"><span class="num"><span>2</span></span><span class="slab">Connect a page</span></button></li>
+        <li><button data-view="review"><span class="num"><span>3</span></span><span class="slab">Review &amp; approve</span></button></li>
+        <li><button data-view="result"><span class="num"><span>4</span></span><span class="slab">Result</span></button></li>
+      </ul>
+    </nav>
+
+    <nav aria-label="More">
+      <ul class="steps">
+        <li><button data-view="safety"><span class="num" aria-hidden="true">⃠</span><span class="slab">Safety</span></button></li>
+        <li><button data-view="settings"><span class="num" aria-hidden="true">⚙</span><span class="slab">Settings</span></button></li>
+        <li><button data-view="activity"><span class="num" aria-hidden="true">≡</span><span class="slab">Activity</span></button></li>
+      </ul>
+    </nav>
+
+    <div class="rail-foot">
+      <span class="pill" id="pill-server"><span class="dot off"></span><span>Server</span></span>
+      <span class="pill" id="pill-ext"><span class="dot off"></span><span>Extension</span></span>
+      <button class="btn btn-danger btn-sm" id="btn-stop" title="Stop Sightline and discard everything (Escape)">Stop &amp; discard</button>
+    </div>
+  </aside>
+
+  <!-- ======================= main ======================= -->
+  <main id="main">
+
+    <!-- ---------- 1. PROFILE ---------- -->
+    <section class="view" id="view-profile" aria-labelledby="h-profile">
+      <div class="page-head">
+        <p class="eyebrow">Step one</p>
+        <h2 class="title" id="h-profile">Your profile</h2>
+        <p class="lede">Enter the ordinary details you are asked for again and again. These stay on your own machine for this session only — Sightline never writes them to its database and never sends them anywhere but the page you approve.</p>
+      </div>
+
+      <form id="profile-form" class="card" novalidate>
+        <fieldset class="fieldset">
+          <legend>About you</legend>
+          <div class="grid">
+            <div class="full"><label class="lab" for="p-fullName">Full name</label><input id="p-fullName" name="fullName" type="text" autocomplete="name" placeholder="Tabitha Stephen"><p class="help">Sightline works out your first and last name from this.</p></div>
+            <div><label class="lab" for="p-email">Email address</label><input id="p-email" name="email" type="email" autocomplete="email" placeholder="you@example.com"></div>
+            <div><label class="lab" for="p-phone">Phone number</label><input id="p-phone" name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210"></div>
+            <div><label class="lab" for="p-dateOfBirth">Date of birth <span class="opt">— optional</span></label><input id="p-dateOfBirth" name="dateOfBirth" type="date"></div>
+            <div><label class="lab" for="p-pronouns">Pronouns <span class="opt">— optional</span></label><input id="p-pronouns" name="pronouns" type="text" placeholder="she/her"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="fieldset">
+          <legend>Where you live</legend>
+          <div class="grid">
+            <div class="full"><label class="lab" for="p-addressLine1">Street address</label><input id="p-addressLine1" name="addressLine1" type="text" autocomplete="address-line1" placeholder="14 Gandhi Street"></div>
+            <div class="full"><label class="lab" for="p-addressLine2">Apartment or landmark <span class="opt">— optional</span></label><input id="p-addressLine2" name="addressLine2" type="text" autocomplete="address-line2" placeholder="Flat 3B, near Anna Park"></div>
+            <div><label class="lab" for="p-city">City</label><input id="p-city" name="city" type="text" autocomplete="address-level2" placeholder="Chennai"></div>
+            <div><label class="lab" for="p-state">State or region</label><input id="p-state" name="state" type="text" autocomplete="address-level1" placeholder="Tamil Nadu"></div>
+            <div><label class="lab" for="p-postalCode">Postal code</label><input id="p-postalCode" name="postalCode" type="text" autocomplete="postal-code" placeholder="600001"></div>
+            <div><label class="lab" for="p-country">Country</label><input id="p-country" name="country" type="text" autocomplete="country-name" placeholder="India"></div>
+          </div>
+        </fieldset>
+
+        <fieldset class="fieldset">
+          <legend>Work</legend>
+          <div class="grid">
+            <div><label class="lab" for="p-jobTitle">Job title</label><input id="p-jobTitle" name="jobTitle" type="text" placeholder="Logistics Analyst"></div>
+            <div><label class="lab" for="p-company">Company</label><input id="p-company" name="company" type="text" placeholder="Meridian Freight"></div>
+            <div><label class="lab" for="p-yearsExperience">Years of experience</label><input id="p-yearsExperience" name="yearsExperience" type="text" placeholder="4"></div>
+            <div><label class="lab" for="p-howHeard">How you usually hear about roles</label><input id="p-howHeard" name="howHeard" type="text" placeholder="LinkedIn"></div>
+            <div><label class="lab" for="p-linkedin">LinkedIn</label><input id="p-linkedin" name="linkedin" type="text" placeholder="linkedin.com/in/tabithastephen"></div>
+            <div><label class="lab" for="p-website">Website or portfolio</label><input id="p-website" name="website" type="text" placeholder="tabitha.dev"></div>
+            <div class="full"><label class="lab" for="p-summary">A short summary about you <span class="opt">— used for cover letters and long answers</span></label><textarea id="p-summary" name="summary" placeholder="I am a logistics analyst with four years of experience coordinating freight across South India…"></textarea></div>
+          </div>
+        </fieldset>
+
+        <div class="actions sticky">
+          <button class="btn btn-primary btn-lg" type="submit">Save profile &amp; continue</button>
+          <button class="btn btn-ghost" type="button" id="btn-sample">Use sample details</button>
+          <button class="btn btn-ghost" type="button" id="btn-clear-profile">Clear</button>
+          <span class="spacer"></span>
+          <span class="pill"><span class="dot live"></span><span id="profile-count">Nothing saved yet</span></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- ---------- 2. CONNECT ---------- -->
+    <section class="view" id="view-connect" hidden aria-labelledby="h-connect">
+      <div class="page-head">
+        <p class="eyebrow">Step two</p>
+        <h2 class="title" id="h-connect">Connect a page</h2>
+        <p class="lede">Open the website you want help with in another tab, then pair the Sightline extension with this session. Sightline will read the form and explain it — it will not type anything yet.</p>
+      </div>
+
+      <div class="card">
+        <div class="pair">
+          <div class="code-box">
+            <p class="cap">Pairing code</p>
+            <p class="code" id="pair-code" aria-live="polite">••••••</p>
+          </div>
+          <ol class="howto">
+            <li>Open the form you want to fill in another tab. There is a practice site at <code id="demo-link">localhost:5174</code>.</li>
+            <li>Click the Sightline icon in your Chrome toolbar.</li>
+            <li>Type the code above, or press <strong>Use my open dashboard session</strong>.</li>
+            <li>Sightline reads the fields and sends them here to be explained.</li>
+          </ol>
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" id="btn-open-demo">Open the practice site</button>
+          <button class="btn btn-ghost" id="btn-new-code">New code</button>
+          <button class="btn btn-ghost" id="btn-rescan">Re-scan the page</button>
+        </div>
+      </div>
+
+      <div class="card" id="connect-status">
+        <h3>Connection</h3>
+        <p class="hint">Live status of the extension and the page it is reading.</p>
+        <ul class="timeline" id="timeline"><li>Waiting for the extension to connect…<time>—</time></li></ul>
+      </div>
+    </section>
+
+    <!-- ---------- 3. REVIEW ---------- -->
+    <section class="view" id="view-review" hidden aria-labelledby="h-review">
+      <div class="page-head">
+        <p class="eyebrow">Step three</p>
+        <h2 class="title" id="h-review">Review &amp; approve</h2>
+        <p class="lede" id="review-lede">Sightline explains every field it found and proposes a value from your profile. Nothing is typed into the page until you approve it.</p>
+      </div>
+      <div id="review-body"></div>
+    </section>
+
+    <!-- ---------- 4. RESULT ---------- -->
+    <section class="view" id="view-result" hidden aria-labelledby="h-result">
+      <div class="page-head">
+        <p class="eyebrow">Step four</p>
+        <h2 class="title" id="h-result">Result</h2>
+        <p class="lede">Sightline read each field back from the page to confirm what actually landed. You can undo everything at once.</p>
+      </div>
+      <div id="result-body"></div>
+    </section>
+
+    <!-- ---------- SAFETY ---------- -->
+    <section class="view" id="view-safety" hidden aria-labelledby="h-safety">
+      <div class="page-head">
+        <p class="eyebrow">Built in</p>
+        <h2 class="title" id="h-safety">Safety &amp; privacy</h2>
+        <p class="lede">These are hard limits in the code, not settings you can switch off by accident.</p>
+      </div>
+      <div class="card">
+        <h3>Sightline will never fill these</h3>
+        <p class="hint">Detected by field type, autocomplete hint and wording. They are refused at the server and refused again in the page.</p>
+        <ul class="safety" id="safety-never-fill"></ul>
+      </div>
+      <div class="card">
+        <h3>Sightline will never do these</h3>
+        <p class="hint">No exceptions, no override.</p>
+        <ul class="safety never" id="safety-never-does"></ul>
+      </div>
+      <div class="card">
+        <h3>Where your data lives</h3>
+        <p class="hint">What is kept, and for how long.</p>
+        <ul class="log">
+          <li><span class="ev">Your profile</span><span class="de">Held in your browser and in the server's memory for this session only. Wiped when you press Stop, or after 30 minutes idle.</span></li>
+          <li><span class="ev">Field values</span><span class="de">Never written to the database. There is no column that could hold one.</span></li>
+          <li><span class="ev">Activity log</span><span class="de">What happened and when — counts, categories and hostnames. Never the values themselves.</span></li>
+          <li><span class="ev">Preferences</span><span class="de">Your accessibility settings, stored locally in SQLite.</span></li>
+          <li><span class="ev">The webpage</span><span class="de">Treated as untrusted input. A page cannot instruct Sightline, approve anything, or read your profile.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ---------- SETTINGS ---------- -->
+    <section class="view" id="view-settings" hidden aria-labelledby="h-settings">
+      <div class="page-head">
+        <p class="eyebrow">Make it yours</p>
+        <h2 class="title" id="h-settings">Settings</h2>
+        <p class="lede">Saved to the Sightline database and applied everywhere.</p>
+      </div>
+      <div class="card">
+        <h3>Reading aloud</h3>
+        <p class="hint">Sightline can narrate what it finds using your browser's built-in voice.</p>
+        <div class="pref">
+          <span class="pref-txt"><strong>Speak announcements</strong><span>Read summaries and results aloud.</span></span>
+          <label class="switch"><input type="checkbox" id="s-speechEnabled"><span class="track"></span></label>
+        </div>
+        <div class="pref">
+          <span class="pref-txt"><strong>Read the summary automatically</strong><span>Speak as soon as a page has been scanned.</span></span>
+          <label class="switch"><input type="checkbox" id="s-autoReadSummary"><span class="track"></span></label>
+        </div>
+        <div class="pref">
+          <span class="pref-txt"><strong>Speaking speed</strong><span id="rate-label">Normal</span></span>
+          <input type="range" id="s-speechRate" min="0.6" max="2" step="0.1" aria-describedby="rate-label">
+        </div>
+        <div class="actions"><button class="btn btn-ghost btn-sm" id="btn-test-voice">Test the voice</button></div>
+      </div>
+      <div class="card">
+        <h3>Display</h3>
+        <p class="hint">Contrast, motion and text size.</p>
+        <div class="pref">
+          <span class="pref-txt"><strong>Higher contrast</strong><span>Stronger borders and brighter text.</span></span>
+          <label class="switch"><input type="checkbox" id="s-highContrast"><span class="track"></span></label>
+        </div>
+        <div class="pref">
+          <span class="pref-txt"><strong>Reduce motion</strong><span>Turn off animations and transitions.</span></span>
+          <label class="switch"><input type="checkbox" id="s-reduceMotion"><span class="track"></span></label>
+        </div>
+        <div class="pref">
+          <span class="pref-txt"><strong>Text size</strong><span id="scale-label">100%</span></span>
+          <input type="range" id="s-textScale" min="0.9" max="1.5" step="0.05" aria-describedby="scale-label">
+        </div>
+      </div>
+      <div class="card">
+        <h3>Filling</h3>
+        <div class="pref">
+          <span class="pref-txt"><strong>Highlight filled fields</strong><span>Outline each field Sightline fills on the page.</span></span>
+          <label class="switch"><input type="checkbox" id="s-highlightFilled"><span class="track"></span></label>
+        </div>
+        <div class="pref">
+          <span class="pref-txt"><strong>Approve every field individually</strong><span>When off, Approve all becomes available in one press.</span></span>
+          <label class="switch"><input type="checkbox" id="s-requirePerFieldApproval"><span class="track"></span></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Keyboard</h3>
+        <p class="hint">Shortcuts available anywhere in the dashboard.</p>
+        <ul class="log">
+          <li><span class="ev">1 – 4</span><span class="de">Jump to a step</span></li>
+          <li><span class="ev">A</span><span class="de">Approve every safe field</span></li>
+          <li><span class="ev">F</span><span class="de">Fill the approved fields</span></li>
+          <li><span class="ev">U</span><span class="de">Undo the last fill</span></li>
+          <li><span class="ev">R</span><span class="de">Read the summary aloud</span></li>
+          <li><span class="ev">Escape</span><span class="de">Stop and discard everything</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ---------- ACTIVITY ---------- -->
+    <section class="view" id="view-activity" hidden aria-labelledby="h-activity">
+      <div class="page-head">
+        <p class="eyebrow">History</p>
+        <h2 class="title" id="h-activity">Activity</h2>
+        <p class="lede">A record of what Sightline did, kept in its local SQLite database. It holds counts, categories and hostnames — never the values that were typed.</p>
+      </div>
+      <div class="summary-bar" id="stat-tiles"></div>
+      <div class="card">
+        <h3>Recent events</h3>
+        <p class="hint">Newest first.</p>
+        <ul class="log" id="activity-log"><li><span class="de">No activity yet.</span></li></ul>
+        <div class="actions"><button class="btn btn-ghost btn-sm" id="btn-clear-activity">Clear history</button></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<p class="sr-only" id="announcer" role="status" aria-live="assertive"></p>
+
+<script src="app.js"></script>
+</body>
+</html>
