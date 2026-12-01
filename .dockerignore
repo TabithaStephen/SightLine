@@ -1,0 +1,9 @@
+node_modules
+desktop
+data
+.git
+.github
+.screenshots
+.chrome-test-profile
+*.sqlite*
+*.log

@@ -1,0 +1,40 @@
+{
+  "name": "sightline-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron shell for the Sightline dashboard.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^37.2.3"
+  },
+  "build": {
+    "appId": "dev.sightline.app",
+    "productName": "Sightline",
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "app",
+        "filter": [
+          "server/**",
+          "web/**",
+          "demo/**",
+          "extension/**",
+          "package.json",
+          "node_modules/express/**"
+        ]
+      }
+    ],
+    "mac": {
+      "target": "dir",
+      "category": "public.app-category.utilities"
+    }
+  }
+}

@@ -356,7 +356,11 @@ app.get('*', (req, res) => {
   res.sendFile(join(here, '..', 'web', 'index.html'));
 });
 
-app.listen(PORT, '127.0.0.1', () => {
+// Loopback only by default — this server holds a profile in memory and must
+// not be reachable from the network. A container sets HOST=0.0.0.0 itself.
+const HOST = process.env.HOST || '127.0.0.1';
+
+app.listen(PORT, HOST, () => {
   console.log(`\n  ◆ SIGHTLINE server  →  http://localhost:${PORT}`);
   console.log(`  ◆ Demo form site    →  http://localhost:7731  (npm run demo)\n`);
 });

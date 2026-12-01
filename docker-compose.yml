@@ -1,0 +1,13 @@
+services:
+  sightline:
+    build: .
+    container_name: sightline
+    ports:
+      - "4517:4517"   # dashboard + API (the extension expects this exact port)
+      - "7731:7731"   # practice site
+    volumes:
+      - sightline-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  sightline-data:

@@ -92,9 +92,49 @@ Open the dashboard at **http://localhost:4517**, fill in a profile (or press
 click the Sightline toolbar icon and press **Use my open dashboard session**.
 
 ```bash
-npm test              # 45 end-to-end assertions against the running server
-npm run test:browser  # drives the real content script against the React demo in headless Chrome
+npm test              # starts the servers and runs all four suites (186 assertions)
+
+npm run test:ext      #  23 — extension package: manifest, permissions, safety properties
+npm run test:api      #  45 — API end-to-end, impersonating the extension
+npm run test:browser  #  96 — real Chrome, real content script, the React demo site
+npm run test:legacy   #  45 — real Chrome against an awkward plain-HTML page
 ```
+
+The browser suites run the unmodified `extension/content.js` in real Chrome and
+then check the page's DOM independently of Sightline's own report, so a field
+only counts as filled if React's own state really holds the value.
+
+One caveat, stated plainly: Chrome 150 refuses to activate unpacked extensions
+under automation — both `--load-extension` and the CDP `Extensions` domain
+register the id but never run it. The browser suites therefore load
+`content.js` directly and stand in for the `chrome.runtime` boundary with a
+shim that calls the same handler with the same payloads. Loading the extension
+by hand through `chrome://extensions` is unaffected, and the bridge protocol
+itself is covered end to end by the API suite.
+
+### Desktop app (optional)
+
+```bash
+cd desktop && npm install && npm start
+```
+
+An Electron shell that starts the server and the practice site itself and opens
+the dashboard in a native window, with a menu item that tells you exactly where
+the extension folder is. Electron 37 is required because it ships Node 22 —
+earlier builds bundle Node 20, which has no `node:sqlite`. Form filling still
+happens through the Chrome extension; the desktop app just gives the dashboard
+a home outside the browser.
+
+### Docker (optional, server side only)
+
+```bash
+docker compose up --build
+```
+
+Serves the dashboard on 4517 and the practice site on 7731, with the SQLite
+file on a named volume. The extension cannot run in a container — it loads into
+the Chrome on your own machine — and it expects the API on `localhost:4517`, so
+keep that port mapping as it is.
 
 ### The practice site is genuinely external
 
@@ -107,6 +147,12 @@ form, it is driving React's change tracker correctly.
 
 It also contains a password, an SMS code, an Aadhaar field, a card number and a
 CVV — so you can watch Sightline refuse to touch them.
+
+A second page, **http://localhost:7731/contact.html**, is the opposite kind of
+site: plain HTML with no framework and inconsistent labelling — a placeholder
+standing in for a label, an `aria-label`, bold text acting as a label, a table
+layout, `aria-labelledby`, and radios whose question sits in a preceding `<b>`.
+It also plants hidden, disabled and read-only inputs that must not be touched.
 
 Sightline works on other sites with ordinary HTML forms too. It is **not**
 universally compatible: heavily custom widgets (combobox divs, canvas-rendered
@@ -127,8 +173,11 @@ web/         the dashboard (no build step — plain HTML, CSS, JS)
 extension/   Chrome extension (Manifest V3)
   content.js   DOM inspection, React-safe filling, verification, undo
   background.js  the bridge: chrome.runtime ↔ HTTP long-poll
-demo/        the external practice site (React 18, separate origin)
-scripts/     end-to-end tests and the dev runner
+demo/        the external practice sites (separate origin)
+  site/index.html    React 18 careers form, controlled inputs
+  site/contact.html  plain-HTML clinic form with awkward labelling
+desktop/     optional Electron shell
+scripts/     the four test suites and the dev runner
 ```
 
 ## Branches
