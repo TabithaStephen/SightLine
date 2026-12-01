@@ -47,3 +47,5 @@ Thumbs.db
 # Electron packaging
 desktop/dist/
 desktop/out/
+.chrome-test-profile/
+.screenshots/

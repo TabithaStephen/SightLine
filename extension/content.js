@@ -59,52 +59,100 @@
    * ---------------------------------------------------------------- */
 
   const txt = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  /** Strip the decoration sites put on labels: trailing asterisk or colon. */
+  const labelText = (s) => txt(s).replace(/[\s*:]+$/, '').trim();
 
   function idRefText(el, attr) {
     const ids = txt(el.getAttribute(attr)).split(' ').filter(Boolean);
     return ids.map((id) => {
       const n = document.getElementById(id);
-      return n ? txt(n.innerText || n.textContent) : '';
+      return n ? txt(n.textContent) : '';
     }).filter(Boolean).join(' ');
   }
 
   function labelFor(el) {
     // 1. aria-labelledby
     const byRef = idRefText(el, 'aria-labelledby');
-    if (byRef) return byRef;
+    if (byRef) return labelText(byRef);
 
     // 2. <label for="id">
     if (el.id) {
       const esc = (window.CSS && CSS.escape) ? CSS.escape(el.id) : el.id.replace(/"/g, '\\"');
       const l = document.querySelector(`label[for="${esc}"]`);
-      if (l) return txt(l.innerText || l.textContent);
+      if (l) return labelText(l.textContent);
     }
     // 3. wrapping <label>
     const wrap = el.closest('label');
     if (wrap) {
       const clone = wrap.cloneNode(true);
       clone.querySelectorAll('input, select, textarea').forEach((n) => n.remove());
-      const t = txt(clone.innerText || clone.textContent);
+      const t = labelText(clone.textContent);
       if (t) return t;
     }
-    // 4. a fieldset legend (useful for radio groups)
+    // 4. a fieldset legend, but only when the fieldset wraps this one control.
+    //    Otherwise a section heading like "Professional background" would be
+    //    handed out as the name of every field beneath it.
     const fs = el.closest('fieldset');
-    if (fs) {
+    if (fs && fs.querySelectorAll('input, select, textarea').length === 1) {
       const lg = fs.querySelector('legend');
       if (lg) {
-        const t = txt(lg.innerText || lg.textContent);
+        const t = labelText(lg.textContent);
         if (t) return t;
       }
     }
-    // 5. nearest preceding text node in the same container (common in hand-rolled forms)
+    // 5. nearest text in the same container (common in hand-rolled forms)
     const container = el.closest('div, p, li, td, section');
     if (container) {
       for (const node of container.querySelectorAll('label, span, div, p, strong, b')) {
         if (node.contains(el)) continue;
         if (node.querySelector('input, select, textarea')) continue;
-        const t = txt(node.innerText || node.textContent);
+        const t = labelText(node.textContent);
         if (t && t.length < 90) return t;
       }
+    }
+    return '';
+  }
+
+  /**
+   * Name a radio group. Its real question usually sits above the choices, not
+   * in any one radio's own label, and the enclosing fieldset may be a whole
+   * section rather than this group.
+   */
+  function radioGroupLabel(members) {
+    const first = members[0];
+    const byRef = idRefText(first, 'aria-labelledby');
+    if (byRef) return labelText(byRef);
+
+    // A fieldset that holds exactly this group — its legend is the question.
+    const fs = first.closest('fieldset');
+    if (fs && fs.querySelectorAll('input, select, textarea').length === members.length) {
+      const lg = fs.querySelector('legend');
+      if (lg) {
+        const t = labelText(lg.textContent);
+        if (t) return t;
+      }
+    }
+
+    // Climb to the smallest element containing every member of the group.
+    let anc = first.parentElement;
+    for (let i = 0; i < 8 && anc; i++) {
+      if (members.every((m) => anc.contains(m))) break;
+      anc = anc.parentElement;
+    }
+    if (!anc) return '';
+
+    // Text immediately before the group is almost always its question.
+    for (let sib = anc.previousElementSibling; sib; sib = sib.previousElementSibling) {
+      if (sib.querySelector('input, select, textarea')) continue;
+      const t = labelText(sib.textContent);
+      if (t && t.length < 160) return t;
+    }
+    // Otherwise, a label inside the container that is not one of the choices.
+    for (const node of anc.querySelectorAll('label, legend, p, span, div')) {
+      if (node.querySelector('input, select, textarea')) continue;
+      if (members.some((m) => node.contains(m))) continue;
+      const t = labelText(node.textContent);
+      if (t && t.length < 160 && !members.some((m) => labelText(m.value) === t)) return t;
     }
     return '';
   }
@@ -144,7 +192,7 @@
         fields.push({
           sid: sidOf(el), tag: 'input', type: 'radio',
           name: gname, id: el.id || '',
-          label: (el.closest('fieldset')?.querySelector('legend') && txt(el.closest('fieldset').querySelector('legend').textContent)) || labelFor(el),
+          label: radioGroupLabel(members),
           ariaLabel: txt(el.getAttribute('aria-label')),
           placeholder: '', autocomplete: txt(el.getAttribute('autocomplete')),
           title: txt(el.title), describedBy: idRefText(el, 'aria-describedby'),

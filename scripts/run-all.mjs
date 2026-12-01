@@ -25,6 +25,6 @@ run('demo-site', 'demo/demo-server.js', '36');
 setTimeout(() => {
   console.log('\n  \x1b[1m\x1b[35mSIGHTLINE is running\x1b[0m');
   console.log('  Dashboard   → http://localhost:4517');
-  console.log('  Demo form   → http://localhost:5174');
+  console.log('  Demo form   → http://localhost:7731');
   console.log('  Extension   → chrome://extensions → Developer mode → Load unpacked → ./extension\n');
 }, 900);

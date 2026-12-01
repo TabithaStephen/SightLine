@@ -508,7 +508,7 @@ function renderResult() {
    Connect view actions
    ================================================================ */
 
-function openDemo() { window.open('http://localhost:5174/', '_blank', 'noopener'); }
+function openDemo() { window.open('http://localhost:7731/', '_blank', 'noopener'); }
 $('#btn-open-demo').addEventListener('click', openDemo);
 $('#demo-link').addEventListener('click', openDemo);
 

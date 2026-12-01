@@ -9,7 +9,7 @@ import { dirname, join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.DEMO_PORT) || 5174;
+const PORT = Number(process.env.DEMO_PORT) || 7731;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 createServer(async (req, res) => {

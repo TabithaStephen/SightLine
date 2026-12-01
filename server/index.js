@@ -358,5 +358,5 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  ◆ SIGHTLINE server  →  http://localhost:${PORT}`);
-  console.log(`  ◆ Demo form site    →  http://localhost:5174  (npm run demo)\n`);
+  console.log(`  ◆ Demo form site    →  http://localhost:7731  (npm run demo)\n`);
 });

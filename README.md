@@ -78,7 +78,7 @@ Requires **Node 22.5+** (uses the built-in `node:sqlite` — no native builds).
 
 ```bash
 npm install
-npm run both          # starts the API on :4517 and the demo site on :5174
+npm run both          # starts the API on :4517 and the demo site on :7731
 ```
 
 Then load the extension:
@@ -88,7 +88,7 @@ Then load the extension:
 3. **Load unpacked** → choose the `extension/` folder
 
 Open the dashboard at **http://localhost:4517**, fill in a profile (or press
-*Use sample details*), then open the practice site at **http://localhost:5174**,
+*Use sample details*), then open the practice site at **http://localhost:7731**,
 click the Sightline toolbar icon and press **Use my open dashboard session**.
 
 ```bash

@@ -65,10 +65,10 @@ ok('profile accepted', prof.status === 200 && prof.body.hasProfile);
 
 /* ---- bridge: connect and report fields ---- */
 console.log('\n\x1b[1mExtension bridge\x1b[0m');
-const hello = await call('/api/bridge/hello', { method: 'POST', body: JSON.stringify({ sessionId: sid, pageUrl: 'http://localhost:5174/apply', pageTitle: 'Northwind Careers' }) });
+const hello = await call('/api/bridge/hello', { method: 'POST', body: JSON.stringify({ sessionId: sid, pageUrl: 'http://localhost:7731/apply', pageTitle: 'Northwind Careers' }) });
 ok('extension handshake', hello.status === 200 && hello.body.ok);
 
-const sent = await call('/api/bridge/fields', { method: 'POST', body: JSON.stringify({ sessionId: sid, fields: PAGE_FIELDS, pageUrl: 'http://localhost:5174/apply', pageTitle: 'Northwind Careers' }) });
+const sent = await call('/api/bridge/fields', { method: 'POST', body: JSON.stringify({ sessionId: sid, fields: PAGE_FIELDS, pageUrl: 'http://localhost:7731/apply', pageTitle: 'Northwind Careers' }) });
 ok('fields accepted and analysed', sent.status === 200 && !!sent.body.summary);
 
 const sum = sent.body.summary || {};

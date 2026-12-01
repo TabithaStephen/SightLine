@@ -27,7 +27,10 @@ const SENSITIVE_RULES = [
   { re: /\b(aadhaar|aadhar|uidai)\b/i, reason: 'an Aadhaar number' },
   { re: /\b(passport|visa[\s_-]?number)\b/i, reason: 'a passport number' },
   { re: /\b(ssn|social[\s_-]?security|national[\s_-]?id|nid|pan[\s_-]?card|tax[\s_-]?id|tin)\b/i, reason: 'a government identity number' },
-  { re: /\b(pin|mpin|atm)\b/i, reason: 'a PIN' },
+  // "PIN code" in India means the postal code, so exempt postal wording.
+  { re: /\b(pin|mpin|atm)\b/i,
+    unless: /\b(zip|zipcode|postal|postcode|post[\s_-]?code|pin[\s_-]?code|area)\b/i,
+    reason: 'a PIN' },
   { re: /\b(secret|token|api[\s_-]?key|private[\s_-]?key|seed[\s_-]?phrase|mnemonic)\b/i, reason: 'a secret credential' },
   { re: /\b(security[\s_-]?question|mother'?s?[\s_-]?maiden)\b/i, reason: 'a security question' },
   { re: /\b(licen[cs]e[\s_-]?(number|no)|driver'?s?[\s_-]?licen[cs]e)\b/i, reason: 'a licence number' },
@@ -127,7 +130,7 @@ const CATEGORIES = [
     id: 'dob', label: 'Date of birth', profileKey: 'dateOfBirth',
     autocomplete: ['bday'], inputTypes: ['date'],
     kw: [[/\b(date[\s_-]?of[\s_-]?birth|birth[\s_-]?date|dob|birthday|bday|born)\b/i, 10]],
-    explain: 'The day you were born.',
+    explain: 'The day, month and year you were born.',
   },
   {
     id: 'age', label: 'Age', profileKey: 'age',
@@ -154,7 +157,8 @@ const CATEGORIES = [
   {
     id: 'jobTitle', label: 'Job title', profileKey: 'jobTitle',
     autocomplete: ['organization-title'],
-    kw: [[/\b(job[\s_-]?title|position|designation|role|occupation|profession|current[\s_-]?title)\b/i, 10]],
+    kw: [[/\b(job[\s_-]?title|designation|occupation|profession|current[\s_-]?title)\b/i, 11],
+         [/\b(position|role)\b/i, 5]],
     explain: 'The title of the job you do, such as Software Engineer.',
   },
   {
@@ -180,13 +184,16 @@ const CATEGORIES = [
   },
   {
     id: 'coverLetter', label: 'Cover letter or message', profileKey: 'summary',
-    kw: [[/\b(cover[\s_-]?letter|message|about[\s_-]?(you|yourself)|summary|bio|introduce|why[\s_-]?(do[\s_-]?you|should)|additional[\s_-]?(info|comments)|comments?|notes?|describe)\b/i, 9]],
+    kw: [[/\b(cover[\s_-]?letter|personal[\s_-]?statement)\b/i, 15],
+         [/\b(about[\s_-]?(you|yourself)|tell[\s_-]?us[\s_-]?about|introduce[\s_-]?yourself)\b/i, 12],
+         [/\b(message|summary|bio|why[\s_-]?(do[\s_-]?you|should)|additional[\s_-]?(info|comments)|comments?|notes?|describe)\b/i, 9]],
     explain: 'A longer written answer about yourself. Sightline will offer your saved summary, which you can edit before it is used.',
     longText: true,
   },
   {
     id: 'howHeard', label: 'How you heard about this', profileKey: 'howHeard',
-    kw: [[/\b(how[\s_-]?did[\s_-]?you[\s_-]?(hear|find)|referral|source|where[\s_-]?did[\s_-]?you)\b/i, 10]],
+    kw: [[/\b(how[\s_-]?did[\s_-]?you[\s_-]?(hear|find)|how[\s_-]?you[\s_-]?heard)\b/i, 15],
+         [/\b(referral|where[\s_-]?did[\s_-]?you)\b/i, 10]],
     explain: 'Where you first heard about this organisation or opening.',
   },
   {
@@ -237,7 +244,9 @@ function sensitivityCheck(f) {
   }
   const hay = searchText(f);
   for (const rule of SENSITIVE_RULES) {
-    if (rule.re.test(hay)) return { sensitive: true, reason: rule.reason };
+    if (!rule.re.test(hay)) continue;
+    if (rule.unless && rule.unless.test(hay)) continue; // a benign look-alike
+    return { sensitive: true, reason: rule.reason };
   }
   return { sensitive: false };
 }
@@ -269,7 +278,7 @@ function classify(f) {
   }
   if (!best) return { category: null, confidence: 0 };
 
-  const confidence = Math.max(0.2, Math.min(0.99, best.score / 16));
+  const confidence = Math.max(0.2, Math.min(0.99, best.score / 18));
   return { category: best.cat, confidence: Number(confidence.toFixed(2)), signals: [...new Set(best.hits)] };
 }
 
