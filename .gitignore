@@ -25,6 +25,10 @@ data/
 # Build outputs
 dist/
 build/
+# …but the generated app icons are needed to build the desktop app.
+!build/
+!build/icons/
+!build/icons/**
 out/
 release/
 *.tsbuildinfo

@@ -1,115 +1,321 @@
 /**
- * SIGHTLINE desktop — a thin Electron shell around the same server and
- * dashboard. It starts the API in a child process, waits for it, and opens the
- * dashboard in a native window with a proper menu.
+ * SIGHTLINE desktop
  *
- * The Chrome extension still does the work on external sites; this only gives
- * the dashboard a home outside the browser, which matters for a screen-reader
- * user who wants it always available rather than lost among tabs.
+ * Launches like an ordinary application: double-click it and the dashboard is
+ * there. It owns the lifetime of the Sightline server and the practice site —
+ * starting them, waiting for health, and shutting them down on quit.
+ *
+ * Two things it is careful about:
+ *   1. ONE instance. A second launch focuses the window already open.
+ *   2. NO duplicate backends. If a server is already healthy on the port (say
+ *      you ran `npm start` in a terminal), it adopts it rather than starting a
+ *      rival — and leaves it running on quit, because it is not ours to stop.
  */
 
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, nativeImage, nativeTheme } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
+const fs = require('node:fs');
 
-const ROOT = path.join(__dirname, '..');
-const API = 'http://localhost:4517';
-const DEMO = 'http://localhost:7731';
+/* ------------------------------------------------------------------ *
+ * Where things are. In a packaged build the app's own files sit in
+ * process.resourcesPath/app; in development they are one level up.
+ * ------------------------------------------------------------------ */
+const PACKAGED = app.isPackaged;
+const ROOT = PACKAGED ? path.join(process.resourcesPath, 'app') : path.join(__dirname, '..');
 
-let serverProc = null, demoProc = null, win = null;
+const API_PORT = Number(process.env.SIGHTLINE_PORT) || 4517;
+const DEMO_PORT = Number(process.env.SIGHTLINE_DEMO_PORT) || 7731;
+const API = `http://localhost:${API_PORT}`;
+const DEMO = `http://localhost:${DEMO_PORT}`;
 
-function startChild(file) {
-  const p = spawn(process.execPath, [path.join(ROOT, file)], {
-    cwd: ROOT,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  p.stdout.on('data', (d) => process.stdout.write(`[${file}] ${d}`));
-  p.stderr.on('data', (d) => process.stderr.write(`[${file}] ${d}`));
-  return p;
+const ICON = path.join(ROOT, 'build', 'icons', process.platform === 'win32' ? 'icon.ico' : 'icon-512.png');
+
+/* ------------------------------------------------------------------ *
+ * State
+ * ------------------------------------------------------------------ */
+const children = new Map();       // file -> ChildProcess, only ones WE started
+const logs = [];                  // recent child output, for the failure dialog
+let win = null;
+let splash = null;
+let quitting = false;
+
+const note = (line) => {
+  logs.push(line);
+  if (logs.length > 120) logs.shift();
+  process.stdout.write(line.endsWith('\n') ? line : `${line}\n`);
+};
+
+/* ------------------------------------------------------------------ *
+ * Servers
+ * ------------------------------------------------------------------ */
+
+async function isUp(url, ms = 1200) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(ms) });
+    return res.ok;
+  } catch { return false; }
 }
 
-async function waitFor(url, tries = 60) {
-  for (let i = 0; i < tries; i++) {
-    try { if ((await fetch(url)).ok) return true; } catch { /* not up yet */ }
+function startChild(file, extraEnv = {}) {
+  const full = path.join(ROOT, file);
+  if (!fs.existsSync(full)) {
+    note(`[${file}] missing at ${full}`);
+    return null;
+  }
+  const child = spawn(process.execPath, [full], {
+    cwd: ROOT,
+    // ELECTRON_RUN_AS_NODE makes the Electron binary behave as plain Node,
+    // so a packaged app needs no separate Node installed.
+    env: { ...process.env, ...extraEnv, ELECTRON_RUN_AS_NODE: '1' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const tag = (d) => String(d).split('\n').filter((l) => l.trim()).forEach((l) => note(`[${file}] ${l}`));
+  child.stdout.on('data', tag);
+  child.stderr.on('data', tag);
+  child.on('exit', (code, signal) => {
+    children.delete(file);
+    if (!quitting) note(`[${file}] exited (code ${code}, signal ${signal ?? 'none'})`);
+  });
+  children.set(file, child);
+  return child;
+}
+
+/**
+ * Bring a service up, unless something healthy is already there.
+ * @returns {Promise<'adopted'|'started'|'failed'>}
+ */
+async function ensureService(file, healthUrl, label, env = {}) {
+  if (await isUp(healthUrl)) {
+    note(`[${label}] already running — adopting it, and leaving it alone on quit`);
+    return 'adopted';
+  }
+  splashMessage(`Starting ${label}…`);
+  if (!startChild(file, env)) return 'failed';
+
+  for (let i = 0; i < 60; i++) {                 // up to ~15 seconds
+    if (await isUp(healthUrl)) return 'started';
+    if (!children.has(file)) return 'failed';     // it died while we waited
     await new Promise((r) => setTimeout(r, 250));
   }
-  return false;
+  return 'failed';
+}
+
+function stopChildren() {
+  for (const [file, child] of children) {
+    try { child.kill('SIGTERM'); note(`[${file}] stopped`); } catch { /* already gone */ }
+  }
+  children.clear();
+}
+
+/* ------------------------------------------------------------------ *
+ * Windows
+ * ------------------------------------------------------------------ */
+
+function splashMessage(text) {
+  if (!splash || splash.isDestroyed()) return;
+  splash.webContents.executeJavaScript(
+    `(() => { const m = document.getElementById('msg'); if (m) m.textContent = ${JSON.stringify(text)}; })()`,
+  ).catch(() => { /* splash may have closed */ });
+}
+
+function createSplash() {
+  splash = new BrowserWindow({
+    width: 320, height: 300,
+    frame: false, resizable: false, movable: true,
+    transparent: process.platform === 'darwin',
+    backgroundColor: process.platform === 'darwin' ? '#00000000' : '#06050a',
+    show: false, center: true, skipTaskbar: true,
+    webPreferences: { nodeIntegration: false, contextIsolation: true },
+  });
+  splash.loadFile(path.join(__dirname, 'splash.html'));
+  splash.once('ready-to-show', () => splash.show());
 }
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1280, height: 900, minWidth: 940, minHeight: 640,
+    width: 1280, height: 920, minWidth: 920, minHeight: 620,
     title: 'Sightline',
-    backgroundColor: '#07060b',
-    titleBarStyle: 'hiddenInset',
+    icon: fs.existsSync(ICON) ? ICON : undefined,
+    backgroundColor: '#06050a',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 16, y: 18 },
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+    autoHideMenuBar: process.platform !== 'darwin',
     show: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      spellcheck: false,
+    },
   });
 
-  win.once('ready-to-show', () => win.show());
-  win.loadURL(API);
+  // The page sets its own <title>; keep the window named Sightline regardless.
+  win.on('page-title-updated', (e) => e.preventDefault());
 
-  // Anything that is not the dashboard opens in the real browser, where the
-  // Sightline extension lives.
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.once('ready-to-show', () => {
+    if (splash && !splash.isDestroyed()) splash.destroy();
+    splash = null;
+    win.show();
+    win.focus();
+  });
+
+  win.on('closed', () => { win = null; });
+
+  // Keep the window on Sightline; send everything else to the real browser,
+  // which is where the Chrome extension lives.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(API)) return { action: 'allow' };
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
   win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(API)) { e.preventDefault(); shell.openExternal(url); }
   });
+
+  win.loadURL(`${API}/`);            // the welcome screen
 }
 
+/* ------------------------------------------------------------------ *
+ * Failure
+ * ------------------------------------------------------------------ */
+
+async function reportStartupFailure(what) {
+  if (splash && !splash.isDestroyed()) { splash.destroy(); splash = null; }
+
+  const tail = logs.slice(-14).join('\n') || '(the server produced no output)';
+  const { response } = await dialog.showMessageBox({
+    type: 'error',
+    title: 'Sightline could not start',
+    message: `${what} did not start.`,
+    detail:
+      `Sightline needs port ${API_PORT} for its own server.\n\n`
+      + `Most often something else is already using it, or a file is missing from the installation.\n\n`
+      + `Last output:\n${tail}`,
+    buttons: ['Try again', 'Copy details', 'Quit'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+
+  if (response === 0) { logs.length = 0; return boot(); }
+  if (response === 1) {
+    require('electron').clipboard.writeText(`Sightline startup failure\n${what}\nPort ${API_PORT}\n\n${logs.join('\n')}`);
+    return reportStartupFailure(what);
+  }
+  quitting = true;
+  stopChildren();
+  app.quit();
+}
+
+/* ------------------------------------------------------------------ *
+ * Menu
+ * ------------------------------------------------------------------ */
+
 function buildMenu() {
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { role: 'appMenu' },
+  const extensionDir = path.join(ROOT, 'extension');
+
+  const showExtensionHelp = () => dialog.showMessageBox(win, {
+    type: 'info',
+    title: 'Load the Sightline extension',
+    message: 'Sightline fills forms through a Chrome extension.',
+    detail:
+      '1. Open Chrome and go to chrome://extensions\n'
+      + '2. Turn on Developer mode (top right)\n'
+      + '3. Press "Load unpacked"\n'
+      + `4. Choose this folder:\n   ${extensionDir}\n\n`
+      + 'Then open any site with a form, click the Sightline icon in the toolbar, '
+      + 'and press "Use my open dashboard session".',
+    buttons: ['Got it', 'Show me the folder'],
+    defaultId: 0,
+    noLink: true,
+  }).then((r) => { if (r.response === 1) shell.showItemInFolder(extensionDir); });
+
+  const template = [
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     {
       label: 'Sightline',
       submenu: [
-        { label: 'Reload dashboard', accelerator: 'CmdOrCtrl+R', click: () => win?.loadURL(API) },
-        { label: 'Open practice site in browser', click: () => shell.openExternal(DEMO) },
+        { label: 'Welcome screen', accelerator: 'CmdOrCtrl+Shift+W', click: () => win?.loadURL(`${API}/`) },
+        { label: 'Dashboard', accelerator: 'CmdOrCtrl+D', click: () => win?.loadURL(`${API}/app`) },
         { type: 'separator' },
-        {
-          label: 'How to load the Chrome extension',
-          click: () => dialog.showMessageBox(win, {
-            type: 'info',
-            title: 'Load the Sightline extension',
-            message: 'Sightline fills forms through a Chrome extension.',
-            detail: '1. Open Chrome and go to chrome://extensions\n'
-              + '2. Turn on Developer mode (top right)\n'
-              + '3. Press "Load unpacked"\n'
-              + `4. Choose this folder:\n   ${path.join(ROOT, 'extension')}\n\n`
-              + 'Then open any site with a form, click the Sightline icon, and press "Use my open dashboard session".',
-            buttons: ['Got it', 'Reveal the folder'],
-          }).then((r) => { if (r.response === 1) shell.showItemInFolder(path.join(ROOT, 'extension')); }),
-        },
+        { label: 'Load the Chrome extension…', click: showExtensionHelp },
+        { label: 'Open the practice form', click: () => shell.openExternal(DEMO) },
+        { type: 'separator' },
+        { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => win?.reload() },
+        ...(process.platform === 'darwin' ? [] : [{ role: 'quit' }]),
       ],
     },
     { role: 'editMenu' },
-    { role: 'viewMenu' },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
+        { type: 'separator' }, { role: 'togglefullscreen' },
+        { type: 'separator' }, { role: 'toggleDevTools' },
+      ],
+    },
     { role: 'windowMenu' },
-  ]));
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-app.whenReady().then(async () => {
-  serverProc = startChild('server/index.js');
-  demoProc = startChild('demo/demo-server.js');
+/* ------------------------------------------------------------------ *
+ * Boot
+ * ------------------------------------------------------------------ */
 
-  const ready = await waitFor(`${API}/api/health`);
-  buildMenu();
+async function boot() {
+  if (!splash || splash.isDestroyed()) createSplash();
 
-  if (!ready) {
-    dialog.showErrorBox('Sightline could not start',
-      'The Sightline server did not come up on port 4517.\nIs something else already using that port?');
-    return app.quit();
-  }
-  createWindow();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  const api = await ensureService(
+    'server/index.js', `${API}/api/health`, 'the Sightline server',
+    { PORT: String(API_PORT), DEMO_PORT: String(DEMO_PORT) },
+  );
+  if (api === 'failed') return reportStartupFailure('The Sightline server');
+
+  // The practice site is a convenience, not a requirement — never block on it.
+  ensureService(
+    'demo/demo-server.js', `${DEMO}/`, 'the practice site',
+    { DEMO_PORT: String(DEMO_PORT) },
+  ).then((r) => note(`[practice site] ${r}`));
+
+  splashMessage('Opening Sightline…');
+  if (!win) createWindow(); else { win.loadURL(`${API}/`); win.show(); }
+}
+
+/* one instance only — a second launch focuses the first */
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+
+  app.whenReady().then(() => {
+    nativeTheme.themeSource = 'dark';
+    app.setName('Sightline');
+    if (process.platform === 'darwin' && fs.existsSync(ICON)) {
+      try { app.dock.setIcon(nativeImage.createFromPath(ICON)); } catch { /* not fatal */ }
+    }
+    buildMenu();
+    boot();
+
+    app.on('activate', () => { if (!win) boot(); });
+  });
+}
+
+app.on('before-quit', () => { quitting = true; stopChildren(); });
+app.on('will-quit', stopChildren);
+app.on('window-all-closed', () => {
+  // On macOS it is normal to stay in the dock; elsewhere, closing means quit.
+  if (process.platform !== 'darwin') { quitting = true; stopChildren(); app.quit(); }
 });
 
-function stopChildren() {
-  for (const p of [serverProc, demoProc]) { try { p?.kill(); } catch { /* already gone */ } }
-  serverProc = demoProc = null;
+// Never leave an orphaned server behind, however we are told to go.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => { quitting = true; stopChildren(); app.quit(); });
 }
-
-app.on('before-quit', stopChildren);
-app.on('window-all-closed', () => { stopChildren(); if (process.platform !== 'darwin') app.quit(); });
+process.on('exit', stopChildren);

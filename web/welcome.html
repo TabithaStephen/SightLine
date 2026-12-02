@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-contrast="normal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sightline</title>
+<meta name="description" content="The internet was built to be seen. It should be understood, too.">
+<link rel="icon" href="/brand/icon-64.png">
+<link rel="stylesheet" href="/welcome.css">
+</head>
+<body>
+
+<!-- ambient field: drifting violet light, purely decorative -->
+<div class="aurora" aria-hidden="true">
+  <span class="veil v1"></span><span class="veil v2"></span><span class="veil v3"></span>
+</div>
+
+<a class="skip" href="#enter">Skip to demo access</a>
+
+<main class="stage">
+
+  <!-- ─────────── the mark ─────────── -->
+  <div class="sigil" id="sigil" aria-hidden="true">
+    <span class="halo h1"></span>
+    <span class="halo h2"></span>
+    <span class="halo h3"></span>
+    <svg viewBox="0 0 120 120" class="eye">
+      <defs>
+        <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%"  stop-color="#d8cbff"/>
+          <stop offset="55%" stop-color="#a78bfa"/>
+          <stop offset="100%" stop-color="#7c3aed"/>
+        </linearGradient>
+        <radialGradient id="coreGrad" cx="38%" cy="32%">
+          <stop offset="0%"  stop-color="#c4b5fd"/>
+          <stop offset="70%" stop-color="#7c3aed"/>
+          <stop offset="100%" stop-color="#4c1d95"/>
+        </radialGradient>
+      </defs>
+      <circle class="iris" cx="60" cy="60" r="40" fill="none" stroke="url(#ringGrad)" stroke-width="5"/>
+      <circle class="lash" cx="60" cy="60" r="51" fill="none" stroke="rgba(167,139,250,.28)" stroke-width="1.2"
+              stroke-dasharray="3 9" stroke-linecap="round"/>
+      <circle class="pupil" cx="60" cy="60" r="16" fill="url(#coreGrad)"/>
+      <circle class="glint" cx="53" cy="53" r="4.5" fill="rgba(255,255,255,.78)"/>
+    </svg>
+  </div>
+
+  <!-- ─────────── the words ─────────── -->
+  <p class="wordmark" style="--d:.05s">SIGHTLINE</p>
+
+  <h1 class="thesis">
+    <span class="line" style="--d:.18s">The internet was built to be seen.</span>
+    <span class="line em" style="--d:.42s">It should be understood, too.</span>
+  </h1>
+
+  <p class="creed" style="--d:.72s">
+    Sightline reads the form in front of you, explains what each field is actually asking for,
+    and fills it in only once you have said yes. Nothing is typed without your word.
+    Nothing is ever submitted for you.
+  </p>
+
+  <!-- ─────────── voice ─────────── -->
+  <section class="voice" id="voice" style="--d:.9s" aria-labelledby="voice-label">
+    <h2 class="sr-only" id="voice-label">Spoken introduction</h2>
+
+    <div class="wave" id="wave" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+
+    <p class="voice-state" id="voice-state" role="status" aria-live="polite">Checking the voice…</p>
+
+    <div class="voice-controls" id="voice-controls" hidden>
+      <button class="vbtn primary" id="btn-hear" type="button">
+        <svg viewBox="0 0 16 16" aria-hidden="true" class="ico"><path d="M5 3.5v9l7-4.5z"/></svg>
+        <span id="btn-hear-label">Hear introduction</span>
+      </button>
+      <button class="vbtn" id="btn-replay" type="button" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true" class="ico"><path d="M8 3a5 5 0 1 0 4.6 3H11A3.5 3.5 0 1 1 8 4.5V7l3.5-2.5L8 2z"/></svg>
+        Replay
+      </button>
+      <button class="vbtn" id="btn-skip" type="button" hidden>Skip</button>
+      <button class="vbtn icon-only" id="btn-mute" type="button" aria-pressed="false" aria-label="Mute Sightline's voice">
+        <svg viewBox="0 0 16 16" aria-hidden="true" class="ico" id="ico-sound"><path d="M7 3L4 5.5H2v5h2L7 13zM9.8 5.2a4 4 0 0 1 0 5.6M11.9 3.1a7 7 0 0 1 0 9.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <label class="voice-pref" id="voice-pref" hidden>
+      <input type="checkbox" id="pref-welcome-voice" checked>
+      <span class="box" aria-hidden="true"></span>
+      <span class="txt">Introduce Sightline aloud when it opens</span>
+    </label>
+
+    <details class="setup" id="voice-setup" hidden>
+      <summary>How to switch the voice on</summary>
+      <p>Sightline speaks with ElevenLabs. It will not quietly swap in a robotic browser voice instead.</p>
+      <ol>
+        <li>Create a file called <code>.env</code> in the Sightline folder.</li>
+        <li>Put <code>ELEVENLABS_API_KEY=your_key</code> inside it.</li>
+        <li>Restart Sightline.</li>
+      </ol>
+      <p class="muted">The key is read by the Sightline server and never reaches this page.</p>
+    </details>
+  </section>
+
+  <!-- ─────────── entry ─────────── -->
+  <div class="entry" id="enter" style="--d:1.05s">
+    <button class="enter-btn" id="btn-demo" type="button">
+      <span>Enter demo</span>
+      <svg viewBox="0 0 20 16" aria-hidden="true"><path d="M1 8h17M12 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="ghost-btn" id="btn-signin" type="button" aria-expanded="false" aria-controls="signin">
+      Sign in
+    </button>
+  </div>
+
+  <p class="demo-note" style="--d:1.15s">
+    <strong>Demo access.</strong> This opens Sightline without an account, for the hackathon.
+    There is no authentication behind this button and no account is created.
+  </p>
+
+  <!-- ─────────── sign-in (future) ─────────── -->
+  <section class="signin" id="signin" hidden aria-labelledby="signin-h">
+    <h2 id="signin-h">Sign in</h2>
+    <p class="signin-lede">Accounts are not live yet. This is the interface they will use — nothing you type here is sent anywhere, stored, or checked.</p>
+    <form id="signin-form" novalidate>
+      <label class="field">
+        <span>Email</span>
+        <input type="email" id="si-email" autocomplete="email" placeholder="you@example.com" disabled>
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input type="password" id="si-pass" autocomplete="current-password" placeholder="••••••••" disabled>
+      </label>
+      <button class="enter-btn wide" type="submit" disabled>Sign in</button>
+      <p class="signin-foot">Not available yet — use <button type="button" class="linkish" id="btn-demo-2">demo access</button> instead.</p>
+    </form>
+  </section>
+
+  <footer class="foot" style="--d:1.25s">
+    <span>Never fills passwords, one-time codes or payment details.</span>
+    <span class="dot" aria-hidden="true">·</span>
+    <span>Never submits a form.</span>
+  </footer>
+</main>
+
+<p class="sr-only" id="announcer" role="status" aria-live="polite"></p>
+<script src="/welcome.js"></script>
+</body>
+</html>

@@ -25,6 +25,8 @@ const suites = [
   ['API end-to-end', 'scripts/smoke-test.mjs'],
   ['browser (React site)', 'scripts/browser-test.mjs'],
   ['browser (legacy site)', 'scripts/legacy-test.mjs'],
+  ['voice + welcome screen', 'scripts/voice-test.mjs'],
+  ['desktop application', 'scripts/desktop-test.mjs'],
 ];
 
 let failed = 0;

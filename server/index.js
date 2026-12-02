@@ -10,9 +10,13 @@
  */
 
 import express from 'express';
+import { loadEnv } from './env.js';
+
+loadEnv(); // reads .env before anything looks at process.env
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyseFields, spokenSummary, normaliseProfile, SAFETY_INFO } from './fields.js';
+import { voiceStatus, synthesise, cachedAudio, PHRASES } from './voice.js';
 import { getPreferences, setPreferences, recentActivity, clearActivity, logActivity, recentSessions, stats } from './db.js';
 import {
   createSession, getSession, getSessionByCode, latestSession, touch, destroySession,
@@ -347,13 +351,63 @@ app.post('/api/bridge/goodbye', (req, res) => {
 });
 
 /* ================================================================== *
- *  Static dashboard
+ *  Voice (ElevenLabs) — the API key stays in this process
  * ================================================================== */
 
-app.use(express.static(join(here, '..', 'web'), { extensions: ['html'] }));
+app.get('/api/voice/status', (_req, res) => res.json(voiceStatus()));
+
+/**
+ * Speak one of Sightline's own phrases. The client names a phrase; it cannot
+ * send arbitrary text, so the page can never turn this into a general-purpose
+ * paid TTS endpoint.
+ */
+app.get('/api/voice/speak/:phrase', async (req, res) => {
+  const text = PHRASES[String(req.params.phrase)];
+  if (!text) return res.status(404).json({ error: 'unknown_phrase', message: 'Sightline has no such phrase.' });
+
+  try {
+    const { audio, cached } = await synthesise(text);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Length', audio.length);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('X-Sightline-Cached', cached ? '1' : '0');
+    logActivity({ event: 'voice.spoken', detail: `${req.params.phrase} (${cached ? 'cache' : 'elevenlabs'})` });
+    res.end(audio);
+  } catch (err) {
+    logActivity({ event: 'voice.failed', detail: String(err.code || 'error') });
+    res.status(err.status || 500).json({
+      error: err.code || 'voice_error',
+      message: err.message,
+      ...(err.code === 'not_configured' ? { setupHint: voiceStatus().setupHint } : {}),
+    });
+  }
+});
+
+/** Lets the welcome screen know instantly whether replay will be gapless. */
+app.get('/api/voice/ready/:phrase', (req, res) => {
+  const text = PHRASES[String(req.params.phrase)];
+  if (!text) return res.status(404).json({ error: 'unknown_phrase' });
+  res.json({ cached: !!cachedAudio(text), configured: voiceStatus().configured });
+});
+
+/* ================================================================== *
+ *  Static pages
+ * ================================================================== */
+
+const WEB = join(here, '..', 'web');
+
+// "/" is the welcome screen; the dashboard lives at "/app".
+app.get('/', (_req, res) => res.sendFile(join(WEB, 'welcome.html')));
+app.get('/app', (_req, res) => res.sendFile(join(WEB, 'index.html')));
+// A trailing slash would make the page's relative asset URLs resolve to /app/…
+app.get('/app/*', (_req, res) => res.redirect(301, '/app'));
+
+app.use(express.static(WEB, { extensions: ['html'], index: false }));
+app.use('/brand', express.static(join(here, '..', 'build', 'icons'), { maxAge: '1d' }));
+
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'not_found' });
-  res.sendFile(join(here, '..', 'web', 'index.html'));
+  res.sendFile(join(WEB, 'welcome.html'));
 });
 
 // Loopback only by default — this server holds a profile in memory and must

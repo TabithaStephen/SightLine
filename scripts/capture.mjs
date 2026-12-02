@@ -36,7 +36,7 @@ await api('/api/bridge/fields', { method: 'POST', body: JSON.stringify({ session
 
 const dash = await b.newPage();
 await dash.setViewport({ width: 1400, height: 1150 });
-await dash.goto('http://localhost:4517/', { waitUntil: 'networkidle2' });
+await dash.goto('http://localhost:4517/app', { waitUntil: 'networkidle2' });
 await dash.evaluate((id) => sessionStorage.setItem('sightline.sessionId', id), s.id);
 await dash.reload({ waitUntil: 'networkidle2' });
 await new Promise((r) => setTimeout(r, 1800));

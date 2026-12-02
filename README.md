@@ -72,6 +72,22 @@ suite asserts that no personal value ever appears in the activity log.
 
 ---
 
+## Launching it
+
+**As a desktop app** — no terminal, no localhost to remember:
+
+```bash
+cd desktop && npm install && npm start
+```
+
+Sightline opens its own window, starts its server and the practice site,
+shows the welcome screen, and shuts everything down again when you quit.
+If a Sightline server is already running on port 4517 it adopts that one
+rather than starting a second, and leaves it running on quit. Launching
+Sightline twice focuses the window that is already open.
+
+**As a web app**, if you would rather run it yourself:
+
 ## Running it
 
 Requires **Node 22.5+** (uses the built-in `node:sqlite` — no native builds).
@@ -87,9 +103,52 @@ Then load the extension:
 2. Turn on **Developer mode**
 3. **Load unpacked** → choose the `extension/` folder
 
-Open the dashboard at **http://localhost:4517**, fill in a profile (or press
-*Use sample details*), then open the practice site at **http://localhost:7731**,
-click the Sightline toolbar icon and press **Use my open dashboard session**.
+Open **http://localhost:4517** for the welcome screen, press **Enter demo**,
+fill in a profile (or press *Use sample details*), then open the practice site
+at **http://localhost:7731**, click the Sightline toolbar icon and press
+**Use my open dashboard session**.
+
+| Route | What it is |
+|---|---|
+| `/` | Welcome screen — the opening, the spoken introduction, demo access |
+| `/app` | The dashboard: profile, pairing, review, result |
+
+### Demo access
+
+The **Enter demo** button opens Sightline without an account. There is no
+authentication behind it, no account is created, and nothing is checked — it
+says so on the screen. The sign-in panel beside it is the interface accounts
+will use later; every field in it is disabled and nothing typed there is sent,
+stored or validated. No part of Sightline claims to secure a real account.
+
+### The spoken introduction (ElevenLabs)
+
+On launch Sightline can introduce itself in its own voice. This needs an
+ElevenLabs API key:
+
+```bash
+cp .env.example .env     # then put your key in ELEVENLABS_API_KEY
+```
+
+The key is read by the Sightline server and **never reaches the browser**. The
+page asks the server for a named phrase (`welcome`), and the server calls
+ElevenLabs and streams the audio back; the page cannot ask it to speak
+arbitrary text. Generated audio is cached under `data/voice-cache`, so every
+launch after the first is instant and works without a network.
+
+Without a key the welcome screen says plainly that the voice is not set up and
+shows how to configure it. It does **not** quietly substitute the browser's own
+speech synthesiser. Everything else works regardless.
+
+Controls: play, pause, replay, skip, mute (remembered), and a preference for
+whether Sightline speaks on launch at all (stored in SQLite). If the browser
+blocks autoplay — which is normal — a visible **Hear introduction** button is
+already there, and the reason is stated rather than failing silently. Nothing
+about the voice can stop you continuing.
+
+Note that the dashboard's *other* narration — reading field explanations aloud
+— still uses the browser's built-in speech, because it is generated live from
+whatever page you are on. ElevenLabs is used for Sightline's own fixed script.
 
 ```bash
 npm test              # starts the servers and runs all four suites (186 assertions)
@@ -98,7 +157,14 @@ npm run test:ext      #  23 — extension package: manifest, permissions, safety
 npm run test:api      #  45 — API end-to-end, impersonating the extension
 npm run test:browser  #  96 — real Chrome, real content script, the React demo site
 npm run test:legacy   #  45 — real Chrome against an awkward plain-HTML page
+npm run test:voice    #  56 — ElevenLabs proxy + the welcome screen in a browser
+npm run test:desktop  #  25 — the real Electron app: startup, single instance, shutdown
 ```
+
+The voice suite runs a stand-in ElevenLabs server, so the whole proxy path is
+exercised without a real key: the key is read from the environment, sent in the
+right header, never reaches any page or log, audio is cached, and unknown or
+arbitrary phrases are refused.
 
 The browser suites run the unmodified `extension/content.js` in real Chrome and
 then check the page's DOM independently of Sightline's own report, so a field
@@ -112,18 +178,50 @@ shim that calls the same handler with the same payloads. Loading the extension
 by hand through `chrome://extensions` is unaffected, and the bridge protocol
 itself is covered end to end by the API suite.
 
-### Desktop app (optional)
+### Building the desktop app
+
+Electron 37 is required: it ships Node 22, and earlier builds bundle Node 20,
+which has no `node:sqlite`. The packaged app runs the server with Electron's
+own Node, so the machine it is installed on needs no Node at all.
 
 ```bash
-cd desktop && npm install && npm start
+cd desktop
+npm run pack:mac    # macOS .app in desktop/dist/mac
+npm run dist:win    # Windows installer + portable .exe in desktop/dist
 ```
 
-An Electron shell that starts the server and the practice site itself and opens
-the dashboard in a native window, with a menu item that tells you exactly where
-the extension folder is. Electron 37 is required because it ships Node 22 —
-earlier builds bundle Node 20, which has no `node:sqlite`. Form filling still
-happens through the Chrome extension; the desktop app just gives the dashboard
-a home outside the browser.
+**What has actually been tested:** the macOS bundle was built and run. It
+starts its own server, serves the welcome screen, starts the practice site and
+frees its ports on quit.
+
+**The Windows build, honestly:** `npm run dist:win` does produce
+`Sightline-Setup-0.1.0.exe` (NSIS installer) and `Sightline-Portable-0.1.0.exe`
+from macOS — electron-builder downloads its own Wine to do it — and both are
+valid PE32 Windows executables carrying a complete `resources/app`. **Neither
+has been run on Windows**, because there is no Windows machine here. Treat them
+as unverified until someone installs one. Two known caveats either way:
+
+- They are **unsigned**. Windows SmartScreen will warn on first run; the user
+  has to choose *More info → Run anyway*.
+- A Wine-hosted NSIS build is not the same as building on Windows. For a build
+  you can rely on, use the GitHub Actions workflow kept at
+  `build/ci/build-windows.yml` — it builds on a real `windows-latest` runner
+  and uploads both artifacts.
+
+  It is parked outside `.github/workflows/` because pushing a workflow file
+  needs a token with the `workflow` scope. To switch it on, once your token
+  has that scope:
+
+  ```bash
+  mkdir -p .github/workflows
+  git mv build/ci/build-windows.yml .github/workflows/build-windows.yml
+  git commit -m "Enable the Windows build workflow" && git push
+  ```
+
+  Then run it from the repository's Actions tab, or push a `v*` tag.
+
+Form filling still happens through the Chrome extension; the desktop app gives
+the dashboard a home outside the browser.
 
 ### Docker (optional, server side only)
 
@@ -169,14 +267,17 @@ server/      Express API, SQLite, field-intelligence engine
   db.js        SQLite — preferences and activity only, by design
   sessions.js  ephemeral in-memory sessions, 30-minute TTL
   index.js     REST API, SSE to the dashboard, long-poll bridge to the extension
-web/         the dashboard (no build step — plain HTML, CSS, JS)
+web/         welcome screen and dashboard (no build step — plain HTML, CSS, JS)
+  welcome.*    the opening: thesis, spoken introduction, demo access
+  index.html   the dashboard, served at /app
+build/icons/ generated app icons (.icns, .ico, PNG set) — `npm run icons`
 extension/   Chrome extension (Manifest V3)
   content.js   DOM inspection, React-safe filling, verification, undo
   background.js  the bridge: chrome.runtime ↔ HTTP long-poll
 demo/        the external practice sites (separate origin)
   site/index.html    React 18 careers form, controlled inputs
   site/contact.html  plain-HTML clinic form with awkward labelling
-desktop/     optional Electron shell
+desktop/     the Electron application (main process, splash, build config)
 scripts/     the four test suites and the dev runner
 ```
 

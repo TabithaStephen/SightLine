@@ -377,10 +377,11 @@ try {
   /* ================= dashboard screenshot ================= */
   const dash = await browser.newPage();
   await dash.setViewport({ width: 1440, height: 1000 });
-  await dash.goto(API, { waitUntil: 'networkidle2' });
+  await dash.goto(`${API}/app`, { waitUntil: 'networkidle2' });
   await new Promise((r) => setTimeout(r, 1200));
   await dash.screenshot({ path: join(SHOTS, 'dashboard.png'), fullPage: false });
-  ok('dashboard loads in a browser', (await dash.title()).includes('Sightline'));
+  await dash.waitForSelector('#profile-form', { timeout: 10000 });
+  ok('dashboard loads in a browser at /app', await dash.$('#profile-form') !== null);
 
   await api(`/api/sessions/${session.id}/stop`, { method: 'POST' });
   console.log(`\n  screenshots → ${SHOTS}`);

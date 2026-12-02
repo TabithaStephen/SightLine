@@ -15,7 +15,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = join(here, '..', 'data');
+// SIGHTLINE_DATA_DIR lets a test (or a packaged app) keep its own database.
+const DATA_DIR = process.env.SIGHTLINE_DATA_DIR || join(here, '..', 'data');
 mkdirSync(DATA_DIR, { recursive: true });
 
 export const db = new DatabaseSync(join(DATA_DIR, 'sightline.sqlite'));
@@ -66,6 +67,8 @@ const DEFAULT_PREFS = {
   requirePerFieldApproval: 'true',
   highlightFilled: 'true',
   textScale: '1',
+  welcomeVoice: 'true',      // play the spoken introduction on launch
+  welcomeSeen: 'false',      // has the introduction been heard at least once
 };
 
 const qPrefAll = db.prepare('SELECT key, value FROM preferences');
