@@ -1,0 +1,14 @@
+/* Sightline's floating assistant, injected into an external page.
+   Everything real lives in a shadow root; this file only places the host and
+   keeps the page's own CSS from moving it. */
+#sightline-assistant-host {
+  position: fixed !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  z-index: 2147483640 !important;
+  width: auto !important; height: auto !important;
+  margin: 0 !important; padding: 0 !important;
+  border: 0 !important; background: none !important;
+  pointer-events: none !important;
+  color-scheme: dark !important;
+}

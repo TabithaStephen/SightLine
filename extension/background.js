@@ -104,6 +104,7 @@ async function connectAndScan(code) {
 
   const scanned = await scanNow();
   startPolling();
+  tabSend(tab.id, { type: 'SL_ASSISTANT_READY', host: new URL(tab.url).host }).catch?.(() => {});
   await chrome.action.setBadgeText({ text: String(scanned.count || 0) });
   await chrome.action.setBadgeBackgroundColor({ color: '#7c3aed' });
   return { sessionId, host: new URL(tab.url).host, ...scanned };
@@ -241,6 +242,73 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
             summary: session?.summary || null, host: session?.host || null, tabUrl: tab?.url || null, canUndo: session?.canUndo || false });
           break;
         }
+        /* ---- the in-page floating assistant ---- */
+
+        case 'SL_BG_ASK': {
+          if (!state.sessionId) { reply({ ok: false, error: 'not_connected' }); break; }
+          const answer = await api('/api/assistant/ask', {
+            method: 'POST',
+            body: JSON.stringify({
+              sessionId: state.sessionId,
+              text: String(msg.text || '').slice(0, 500),
+              currentFieldSid: msg.currentFieldSid || null,
+            }),
+          });
+          reply({ ok: true, answer });
+          break;
+        }
+
+        /* Audio cannot be fetched from the page's origin, so it comes through
+           here and goes back as base64 for the page to play. */
+        case 'SL_BG_SPEAK': {
+          const res = await fetch(`${API}/api/voice/reply/${encodeURIComponent(msg.replyId)}`);
+          if (!res.ok) { reply({ ok: false, error: 'voice_unavailable' }); break; }
+          const buf = new Uint8Array(await res.arrayBuffer());
+          let bin = '';
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+          reply({ ok: true, audio: btoa(bin), type: 'audio/mpeg' });
+          break;
+        }
+
+        case 'SL_BG_TRANSCRIBE': {
+          const bytes = Uint8Array.from(atob(msg.audio), (c) => c.charCodeAt(0));
+          const res = await fetch(`${API}/api/voice/listen`, {
+            method: 'POST', headers: { 'Content-Type': msg.mime || 'audio/webm' }, body: bytes,
+          });
+          const body = await res.json().catch(() => ({}));
+          reply(res.ok ? { ok: true, ...body } : { ok: false, error: body.error, message: body.message });
+          break;
+        }
+
+        /* Approve / fill / undo go through the SAME endpoints the dashboard
+           uses, so consent has exactly one implementation. */
+        case 'SL_BG_ACT': {
+          if (!state.sessionId) { reply({ ok: false, error: 'not_connected' }); break; }
+          const a = msg.action || {};
+          const base = `/api/sessions/${encodeURIComponent(state.sessionId)}`;
+          if (a.type === 'approve' || a.type === 'unapprove') {
+            await api(`${base}/approve`, { method: 'POST', body: JSON.stringify({ sids: [a.sid], approved: a.type === 'approve' }) });
+          } else if (a.type === 'approveAll') {
+            const view = await api(base);
+            const sids = (view.fields || []).filter((f) => f.fillable && !f.sensitive).map((f) => f.sid);
+            if (sids.length) await api(`${base}/approve`, { method: 'POST', body: JSON.stringify({ sids, approved: true }) });
+          } else if (a.type === 'fill') {
+            await api(`${base}/fill`, { method: 'POST' });
+          } else if (a.type === 'undo') {
+            await api(`${base}/undo`, { method: 'POST' });
+          } else if (a.type === 'focusField') {
+            await api(`${base}/highlight`, { method: 'POST', body: JSON.stringify({ sid: a.sid }) });
+          }
+          reply({ ok: true });
+          break;
+        }
+
+        case 'SL_BG_SESSION': {
+          if (!state.sessionId) { reply({ ok: false, error: 'not_connected' }); break; }
+          reply({ ok: true, session: await api(`/api/sessions/${encodeURIComponent(state.sessionId)}`) });
+          break;
+        }
+
         case 'SL_BG_DISCONNECT': {
           if (state.sessionId) await api('/api/bridge/goodbye', { method: 'POST', body: JSON.stringify({ sessionId: state.sessionId }) }).catch(() => {});
           if (state.tabId) await tabSend(state.tabId, { type: 'SL_STOP' });

@@ -10,8 +10,8 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
-      "css": ["inject.css"],
+      "js": ["content.js", "assistant.js"],
+      "css": ["inject.css", "assistant.css"],
       "run_at": "document_idle",
       "all_frames": false
     }

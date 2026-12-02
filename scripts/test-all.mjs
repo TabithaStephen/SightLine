@@ -29,6 +29,8 @@ const suites = [
   ['desktop application', 'scripts/desktop-test.mjs'],
   ['desktop voice playback', 'scripts/desktop-voice-test.mjs'],
   ['voice conversation', 'scripts/conversation-test.mjs'],
+  ['floating assistant', 'scripts/floating-test.mjs'],
+  ['observability', 'scripts/observability-test.mjs'],
 ];
 
 let failed = 0;

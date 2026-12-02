@@ -41,6 +41,53 @@ and tells you honestly what actually landed.
 8. It reads every field back and reports what truly landed — including anything the page rejected or reformatted.
 9. Filled fields are outlined on the page, and one press undoes everything.
 
+## Observability
+
+A live monitoring page at **http://localhost:4517/observability**, linked from
+the dashboard rail. It shows requests per minute over the last hour, totals,
+success versus failure, error rate, average and P95 latency, active devices,
+a per-endpoint breakdown, the HTTP status distribution, and a live request log.
+
+Everything on it comes from real traffic this server handled. There is no
+seeding and no sample data: before anything has happened the page says "No
+traffic yet" rather than drawing a plausible curve.
+
+**How it works.** An Express middleware (`server/metrics.js`) times every
+request and records method, a normalised route, status and duration. A rolling
+hour of per-minute buckets and the last 5,000 durations live in memory; a
+compact per-minute rollup goes to the existing SQLite database so a restart
+does not blank the charts. Updates reach the page over Server-Sent Events as
+traffic happens. `/api/metrics/*` excludes itself, so watching the dashboard
+cannot inflate what it shows.
+
+**What is never recorded:** request bodies, query strings, headers, profile
+values, transcripts, audio, or the API key. Identifiers are stripped before
+anything is stored — `/api/sessions/<uuid>/field/<sid>` becomes
+`/api/sessions/:id/field/:sid`. The test suite asserts that a session id,
+pairing code, name, email, phone number and query-string secret never appear
+in the metrics.
+
+**Active devices** are counted from heartbeats, not page views, and expire
+after two minutes of silence, so a closed tab stops counting.
+
+### Demonstrating it
+
+Open the dashboard in one tab and `/observability` in another.
+
+| Action | What changes |
+|---|---|
+| 1. Navigate between dashboard pages | Total requests, requests/minute, the per-minute bars, the live log, active devices |
+| 2. Start a voice interaction with the assistant | `POST /api/voice/listen` and `/api/assistant/ask` appear in the endpoint table |
+| 3. Ask the assistant to explain a field | `POST /api/assistant/ask` count rises; `/api/voice/reply/:replyId` appears |
+| 4. Approve a field-fill suggestion | `POST /api/sessions/:id/approve` and `/fill` appear |
+| 5. Press **Trigger a real error (500)** on the Observability page | Error rate and failed count rise, 500 joins the status distribution, the row goes red in the log |
+
+Action 5 calls `/api/dev/boom`, which throws a genuine unhandled error and
+returns a real 500 through the same instrumentation as everything else. It is
+registered **only** when `NODE_ENV !== 'production'`; the test suite asserts it
+returns 404 in production. There is also **Trigger a slow request** for moving
+the latency numbers.
+
 ## Talking to it
 
 Sightline has a voice assistant that can hear you and answer about the form in
@@ -59,6 +106,14 @@ speak, and it answers aloud in the same ElevenLabs voice.
 
 Everything it says is also written on screen, and anything you can say you can
 type — voice is never the only way in.
+
+The same assistant also floats **on the external website itself**, injected by
+the extension into a closed shadow root so the page cannot restyle or reach
+it. There it explains the field you are actually in, proposes values, and
+routes approve, fill and undo through exactly the same endpoints the dashboard
+buttons use — one implementation of consent, not two. Microphone access on a
+third-party site is granted per-site by the browser, so if a site has not been
+given permission the assistant says so and the text box still works.
 
 **Why it is rules, not a language model.** Every sentence Sightline speaks
 about a form has to be traceable to something really in the page: a label, an
@@ -213,6 +268,8 @@ npm run test:voice    #  93 — ElevenLabs proxy + the welcome screen, configure
 npm run test:desktop  #  25 — the real Electron app: startup, single instance, shutdown
 npm run test:desktop-voice  # 20 — real audio playing in the real desktop window
 npm run test:conversation   # 49 — two-way voice: real mic → STT → grounded answer → TTS
+npm run test:floating       # 25 — the floating assistant on the real demo website
+npm run test:observability  # 53 — instrumentation, error rate, latency, sessions, privacy
 ```
 
 `test:conversation` runs Chrome with a fake capture device, so MediaRecorder,
@@ -331,6 +388,7 @@ than guessing.
 
 ```
 server/      Express API, SQLite, field-intelligence engine
+  metrics.js   request instrumentation and the observability API
   fields.js    classification, explanation, value matching, safety rules
   assistant.js the conversational brain — grounded in harvested fields only
   voice.js     ElevenLabs text-to-speech, caching, the reply register
@@ -338,7 +396,8 @@ server/      Express API, SQLite, field-intelligence engine
   db.js        SQLite — preferences and activity only, by design
   sessions.js  ephemeral in-memory sessions, 30-minute TTL
   index.js     REST API, SSE to the dashboard, long-poll bridge to the extension
-web/         welcome screen and dashboard (no build step — plain HTML, CSS, JS)
+web/         welcome screen, dashboard and observability (no build step)
+  observability.*  the live monitoring page
   assistant.js the voice assistant: microphone, captions, transcript, controls
   welcome.*    the opening: thesis, spoken introduction, demo access
   index.html   the dashboard, served at /app

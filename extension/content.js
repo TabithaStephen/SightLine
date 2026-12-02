@@ -49,7 +49,7 @@
     const tag = el.tagName.toLowerCase();
     if (!['input', 'select', 'textarea'].includes(tag)) return false;
     if (el.disabled || el.readOnly) return false;
-    if (el.closest('#sightline-badge')) return false;
+    if (el.closest('#sightline-badge') || el.closest('#sightline-assistant-host')) return false;
     if (tag === 'input' && SKIP_TYPES.has((el.type || '').toLowerCase())) return false;
     return isVisible(el);
   }
@@ -438,6 +438,25 @@
   /* ---------------------------------------------------------------- *
    * Message handling — extension only. No page listeners, by design.
    * ---------------------------------------------------------------- */
+
+  /**
+   * Shared with the in-page assistant (extension/assistant.js), which runs in
+   * the same isolated world. The page itself cannot reach any of this.
+   */
+  window.__sightline = {
+    harvest,
+    focusField(sid) {
+      const el = elBySid(sid);
+      if (!el) return false;
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* ignore */ }
+      try { el.focus({ preventScroll: true }); } catch { /* ignore */ }
+      return true;
+    },
+    currentFieldSid() {
+      const a = document.activeElement;
+      return a?.getAttribute?.(ATTR) || lastReportedSid || null;
+    },
+  };
 
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     // Only messages from our own extension reach this listener.

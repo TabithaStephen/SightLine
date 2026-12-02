@@ -1,0 +1,183 @@
+/* ============================================================
+   SIGHTLINE — Observability
+   Same midnight/violet system as the rest of the app.
+
+   Colour roles, by the job each does:
+     --series   magnitude (requests). One hue, in the dark
+                lightness band (OKLCH L 0.48–0.70), validated.
+     --ok / --warn / --bad  status. Reserved, never reused for a
+                series, and always paired with a text label so
+                meaning is never carried by colour alone.
+   ============================================================ */
+
+.obs-body {
+  --surface-1: #0f0d18;
+  --series:    #8b5cf6;   /* in-band for the dark surface */
+  --series-dim:rgba(139, 92, 246, 0.26);
+  --ok:        #34d399;
+  --warn:      #fbbf24;
+  --bad:       #fb7185;
+
+  display: block;
+  padding: 0;
+}
+
+/* ---------- header ---------- */
+.obs-head {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px 28px;
+  background: linear-gradient(180deg, rgba(11, 9, 18, 0.97), rgba(11, 9, 18, 0.88));
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(18px);
+}
+.obs-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; flex: 1 1 auto; }
+.obs-brand .mark { width: 32px; height: 32px; flex: 0 0 32px; }
+.obs-brand strong { display: block; font-size: 0.86rem; font-weight: 700; letter-spacing: 0.06em; }
+.obs-brand em { display: block; font-style: normal; font-size: 0.7rem; color: var(--muted); letter-spacing: 0.03em; }
+.obs-head-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.obs-live {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px; font-size: 0.73rem; font-weight: 650;
+  border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.04); color: var(--ink-2);
+}
+.obs-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 7px; }
+.obs-live[data-live="live"] { border-color: rgba(52, 211, 153, 0.34); color: #86efc5; }
+.obs-live[data-live="live"] .obs-live-dot { background: var(--ok); box-shadow: 0 0 9px var(--ok); animation: pulse 2s ease-in-out infinite; }
+.obs-live[data-live="connecting"] .obs-live-dot { background: var(--warn); box-shadow: 0 0 9px var(--warn); animation: pulse 1.2s ease-in-out infinite; }
+.obs-live[data-live="offline"] { border-color: rgba(251, 113, 133, 0.34); color: #ffa7b6; }
+.obs-live[data-live="offline"] .obs-live-dot { background: var(--bad); box-shadow: 0 0 9px var(--bad); }
+.obs-updated { font-size: 0.72rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+/* ---------- layout ---------- */
+.obs-main { max-width: 1240px; margin: 0 auto; padding: 26px 28px 80px; }
+.obs-main > * + * { margin-top: 18px; }
+.obs-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; }
+.obs-split > * { margin: 0; }
+#dash > * + * { margin-top: 18px; }
+
+.obs-card-head { margin-bottom: 18px; }
+.obs-card-head h2 { margin: 0 0 4px; font-size: 1.02rem; font-weight: 650; }
+.obs-card-head p { margin: 0; font-size: 0.815rem; color: var(--muted); line-height: 1.6; }
+.obs-card-head code { background: rgba(167, 139, 250, 0.14); padding: 1px 5px; border-radius: 4px; color: var(--lav); font-size: 0.86em; }
+.obs-sub { margin: 24px 0 12px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--faint); font-weight: 700; }
+
+/* ---------- headline tiles (no chart: these are single numbers) ---------- */
+.obs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 14px; }
+.obs-tile {
+  background: linear-gradient(165deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--line-2); border-radius: var(--r); padding: 16px 17px;
+}
+.obs-tile h3 { margin: 0 0 9px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.11em; color: var(--muted); font-weight: 700; }
+.obs-tile b { display: block; font-size: 1.85rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.obs-tile span { display: block; margin-top: 6px; font-size: 0.73rem; color: var(--faint); }
+.obs-tile[data-tone="ok"] b { color: var(--ok); }
+.obs-tile[data-tone="warn"] b { color: var(--warn); }
+.obs-tile[data-tone="bad"] b { color: var(--bad); }
+.obs-tile[data-tone="series"] b { color: var(--lav); }
+
+/* ---------- the time-series chart ---------- */
+.obs-figure { margin: 0; }
+.obs-legend { display: flex; gap: 16px; margin-bottom: 12px; font-size: 0.76rem; color: var(--ink-2); }
+.obs-key { display: inline-flex; align-items: center; gap: 7px; }
+.obs-key i { width: 11px; height: 11px; border-radius: 3px; display: block; }
+.sw-ok { background: var(--series); }
+.sw-bad { background: var(--bad); }
+
+/* A grid, not flex: with flex the empty columns took an intrinsic width and
+   squeezed the columns that actually had bars down to zero. `grid-auto-columns:
+   1fr` gives every minute exactly the same slice, whatever it contains. */
+.obs-chart {
+  height: 168px;
+  border-bottom: 1px solid var(--line-2);
+  line-height: 0;
+}
+.obs-chart svg { display: block; width: 100%; height: 168px; overflow: visible; }
+.obs-chart .bar-ok  { fill: var(--series); }
+.obs-chart .bar-bad { fill: var(--bad); }
+.obs-chart .tick    { fill: var(--line-2); }
+.obs-chart .hit     { fill: transparent; cursor: default; }
+.obs-chart .hit.on  { fill: rgba(167, 139, 250, 0.09); }
+
+/* tooltip (in <body>, so it is never clipped by a card) */
+.obs-tip {
+  position: fixed; z-index: 200; pointer-events: none;
+  background: rgba(10, 8, 17, 0.97); border: 1px solid var(--line);
+  border-radius: 9px; padding: 8px 11px; font-size: 0.74rem; line-height: 1.5;
+  white-space: nowrap; box-shadow: var(--shadow);
+}
+.obs-tip b { display: block; color: #fff; font-variant-numeric: tabular-nums; }
+.obs-tip .t-bad { color: var(--bad); }
+.obs-tip .t-dim { color: var(--muted); }
+.obs-tip em { font-style: normal; color: var(--faint); }
+
+.obs-axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: 0.7rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.obs-table-toggle { margin-top: 14px; }
+.obs-table-toggle summary { cursor: pointer; font-size: 0.76rem; color: var(--lav); font-weight: 580; }
+
+/* ---------- outcome ---------- */
+.obs-bar-stack { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.05); }
+.obs-bar-stack i { display: block; height: 100%; border-radius: 3px; transition: width .35s var(--ease); }
+.obs-outcome { list-style: none; margin: 14px 0 0; padding: 0; display: flex; gap: 22px; flex-wrap: wrap; }
+.obs-outcome li { display: flex; align-items: baseline; gap: 8px; font-size: 0.8rem; color: var(--ink-2); }
+.obs-outcome .dot { width: 9px; height: 9px; border-radius: 3px; align-self: center; }
+.obs-outcome b { font-size: 1.05rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+.obs-status { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.obs-status li { display: grid; grid-template-columns: 54px 1fr auto; align-items: center; gap: 11px; font-size: 0.79rem; }
+.obs-status .code { font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-variant-numeric: tabular-nums; }
+.obs-status .track { height: 8px; border-radius: 4px; background: rgba(255,255,255,.055); overflow: hidden; }
+.obs-status .track i { display: block; height: 100%; border-radius: 4px; transition: width .35s var(--ease); }
+.obs-status .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.obs-status li[data-k="2"] .code { color: var(--ok); }
+.obs-status li[data-k="3"] .code { color: var(--lav); }
+.obs-status li[data-k="4"] .code { color: var(--warn); }
+.obs-status li[data-k="5"] .code { color: var(--bad); }
+
+/* ---------- tables ---------- */
+.obs-scroll { overflow-x: auto; }
+.obs-log-wrap { max-height: 340px; overflow-y: auto; }
+.obs-table { width: 100%; border-collapse: collapse; font-size: 0.79rem; }
+.obs-table th {
+  text-align: left; font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--faint); font-weight: 700; padding: 0 10px 9px 0; white-space: nowrap;
+  position: sticky; top: 0; background: var(--surface); z-index: 1;
+}
+.obs-table td { padding: 8px 10px 8px 0; border-top: 1px solid var(--line-2); color: var(--ink-2); vertical-align: middle; }
+.obs-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.obs-table .rt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; color: var(--ink); word-break: break-all; }
+.obs-table .meth {
+  font-family: ui-monospace, Menlo, monospace; font-size: 0.68rem; font-weight: 700;
+  padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.06); color: var(--muted);
+}
+.obs-table .magn { min-width: 70px; }
+.obs-table .magn i { display: block; height: 6px; border-radius: 3px; background: var(--series); }
+.obs-table .st { font-variant-numeric: tabular-nums; font-weight: 650; }
+.obs-table .st[data-k="2"] { color: var(--ok); }
+.obs-table .st[data-k="3"] { color: var(--lav); }
+.obs-table .st[data-k="4"] { color: var(--warn); }
+.obs-table .st[data-k="5"] { color: var(--bad); }
+.obs-table tr.is-err td { background: rgba(251, 113, 133, 0.055); }
+
+/* ---------- empty + dev ---------- */
+.obs-empty { text-align: center; padding: 56px 30px; }
+.obs-empty h2 { margin: 0 0 10px; font-size: 1.16rem; }
+.obs-empty p { margin: 0 auto; max-width: 56ch; color: var(--muted); font-size: 0.88rem; line-height: 1.7; }
+.obs-dev .actions { margin-top: 0; }
+.obs-note { font-size: 0.76rem; color: var(--faint); }
+
+@media (max-width: 920px) {
+  .obs-split { grid-template-columns: 1fr; }
+  .obs-main { padding: 20px 16px 60px; }
+  .obs-head { padding: 12px 16px; }
+  .obs-chart { height: 130px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .obs-col .seg, .obs-bar-stack i, .obs-status .track i { transition: none !important; }
+  .obs-live-dot { animation: none !important; }
+}
+:root[data-motion="reduce"] .obs-col .seg,
+:root[data-motion="reduce"] .obs-live-dot { transition: none !important; animation: none !important; }

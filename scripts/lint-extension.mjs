@@ -53,8 +53,22 @@ ok('content script refuses password inputs in code',
   /type === 'password'/.test(content) && /Protected field type/.test(content));
 ok('nothing in the extension submits a form',
   !/\.submit\s*\(/.test(content) && !/requestSubmit/.test(content) && !/\.submit\s*\(/.test(bg));
-ok('background talks only to the local Sightline server',
-  /const API = 'http:\/\/localhost:4517'/.test(bg) && (bg.match(/fetch\(/g) || []).length === 1);
+/* Every network call must target our own local server. Counting fetches was
+   too literal once the in-page assistant needed its own proxied calls; what
+   matters is that no other origin is ever reachable. */
+const allFiles = files.filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(EXT, f), 'utf8')).join('\n');
+ok('background declares the local Sightline server as its only API base',
+  /const API = 'http:\/\/localhost:4517'/.test(bg));
+ok('every fetch in the extension targets that base',
+  [...bg.matchAll(/fetch\(\s*([^,)]+)/g)].every((m) => /API|url/.test(m[1])),
+  JSON.stringify([...bg.matchAll(/fetch\(\s*([^,)]+)/g)].map((m) => m[1].trim().slice(0, 50))));
+ok('no remote origin appears anywhere in the extension',
+  !/https?:\/\/(?!localhost|127\.0\.0\.1)[a-z0-9-]+\.[a-z]/i.test(allFiles.replace(/\/\*[\s\S]*?\*\//g, '')),
+  (allFiles.match(/https?:\/\/(?!localhost|127\.0\.0\.1)[a-z0-9-]+\.[a-z][^\s'"`)]*/gi) || []).slice(0, 3).join(', '));
+ok('the in-page assistant installs no window or page listener',
+  !/window\.addEventListener\(\s*['"](message|SL_)/.test(readFileSync(join(EXT, 'assistant.js'), 'utf8')));
+ok('the in-page assistant routes consent through the server, not its own logic',
+  /SL_BG_ACT/.test(readFileSync(join(EXT, 'assistant.js'), 'utf8')));
 ok('background rejects messages from other extensions',
   /sender\.id !== chrome\.runtime\.id/.test(bg));
 

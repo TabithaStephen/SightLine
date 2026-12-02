@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en" data-contrast="normal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sightline — Observability</title>
+<meta name="description" content="Live request, error, latency and session metrics for the running Sightline server.">
+<link rel="icon" href="/brand/icon-64.png">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/observability.css">
+</head>
+<body class="obs-body">
+<a class="skip" href="#main">Skip to main content</a>
+
+<header class="obs-head">
+  <a class="obs-brand" href="/app">
+    <span class="mark" aria-hidden="true"></span>
+    <span>
+      <strong>SIGHTLINE</strong>
+      <em>Observability</em>
+    </span>
+  </a>
+
+  <div class="obs-head-right">
+    <span class="obs-live" id="live" data-live="connecting">
+      <span class="obs-live-dot" aria-hidden="true"></span>
+      <span id="live-text">Connecting…</span>
+    </span>
+    <span class="obs-updated" id="updated">—</span>
+    <a class="btn btn-ghost btn-sm" href="/app">Back to dashboard</a>
+  </div>
+</header>
+
+<main id="main" class="obs-main">
+
+  <!-- empty state: shown until the server has actually handled a request -->
+  <section class="obs-empty card" id="empty" hidden>
+    <div class="empty-art" aria-hidden="true"><span class="ring"></span><span class="ring"></span><span class="ring"></span><span class="core"></span></div>
+    <h2>No traffic yet</h2>
+    <p>
+      This page shows only what the Sightline server has really handled. Nothing here is
+      generated or sampled, so until someone uses the app it stays empty.
+      Open the dashboard, scan a form, or talk to the assistant, and the numbers will appear.
+    </p>
+  </section>
+
+  <div id="dash" hidden>
+
+    <!-- ---------- headline numbers ---------- -->
+    <section class="obs-tiles" aria-label="Headline metrics">
+      <article class="obs-tile">
+        <h3>Total requests</h3>
+        <b id="m-total">—</b>
+        <span id="m-total-sub">since this server started</span>
+      </article>
+      <article class="obs-tile">
+        <h3>Requests per minute</h3>
+        <b id="m-rpm">—</b>
+        <span id="m-rpm-sub">averaged over 5 minutes</span>
+      </article>
+      <article class="obs-tile" id="tile-err">
+        <h3>Error rate</h3>
+        <b id="m-errrate">—</b>
+        <span id="m-errrate-sub">—</span>
+      </article>
+      <article class="obs-tile">
+        <h3>Average latency</h3>
+        <b id="m-avg">—</b>
+        <span id="m-avg-sub">—</span>
+      </article>
+      <article class="obs-tile">
+        <h3>P95 latency</h3>
+        <b id="m-p95">—</b>
+        <span id="m-p95-sub">95% of requests are faster</span>
+      </article>
+      <article class="obs-tile">
+        <h3>Active devices</h3>
+        <b id="m-active">—</b>
+        <span id="m-active-sub">—</span>
+      </article>
+    </section>
+
+    <!-- ---------- traffic over time ---------- -->
+    <section class="card obs-chart-card">
+      <div class="obs-card-head">
+        <h2>Requests per minute</h2>
+        <p>The last 60 minutes. Failed requests are drawn on top of each bar and labelled.</p>
+      </div>
+      <figure class="obs-figure">
+        <div class="obs-legend" id="chart-legend">
+          <span class="obs-key"><i class="sw-ok" aria-hidden="true"></i>Succeeded</span>
+          <span class="obs-key"><i class="sw-bad" aria-hidden="true"></i>Failed</span>
+        </div>
+        <div class="obs-chart" id="chart" role="img" aria-label="Requests per minute over the last hour"></div>
+        <div class="obs-axis"><span id="ax-start">—</span><span id="ax-mid">—</span><span id="ax-end">now</span></div>
+        <figcaption class="sr-only">A bar for each of the last 60 minutes. A table of the same data is below.</figcaption>
+      </figure>
+      <details class="obs-table-toggle">
+        <summary>View as a table</summary>
+        <div class="obs-scroll"><table class="obs-table" id="series-table"><caption class="sr-only">Requests per minute</caption></table></div>
+      </details>
+    </section>
+
+    <div class="obs-split">
+      <!-- ---------- outcome ---------- -->
+      <section class="card">
+        <div class="obs-card-head">
+          <h2>Outcome</h2>
+          <p>Every request the server has answered.</p>
+        </div>
+        <div class="obs-bar-stack" id="outcome-bar" role="img" aria-label="Proportion of succeeded and failed requests"></div>
+        <ul class="obs-outcome" id="outcome-list"></ul>
+
+        <h3 class="obs-sub">By status code</h3>
+        <ul class="obs-status" id="statuses"></ul>
+      </section>
+
+      <!-- ---------- endpoints ---------- -->
+      <section class="card">
+        <div class="obs-card-head">
+          <h2>Endpoints</h2>
+          <p>Busiest routes. Identifiers are replaced with <code>:id</code> before anything is recorded.</p>
+        </div>
+        <div class="obs-scroll">
+          <table class="obs-table" id="routes">
+            <caption class="sr-only">Requests, errors and latency by endpoint</caption>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ---------- activity ---------- -->
+    <section class="card">
+      <div class="obs-card-head">
+        <h2>Recent requests</h2>
+        <p>Newest first, as they happen. Method, route, status and how long it took — never bodies, values or headers.</p>
+      </div>
+      <div class="obs-scroll obs-log-wrap">
+        <table class="obs-table obs-log" id="recent">
+          <caption class="sr-only">The most recent requests</caption>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------- demo tools ---------- -->
+    <section class="card obs-dev" id="dev-card" hidden>
+      <div class="obs-card-head">
+        <h2>Demonstration tools</h2>
+        <p>
+          Development only — these are not registered when <code>NODE_ENV=production</code>.
+          They produce <strong>real</strong> requests through the same instrumentation as everything else;
+          nothing is written into the metrics directly.
+        </p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost" id="btn-boom">Trigger a real error (500)</button>
+        <button class="btn btn-ghost" id="btn-slow">Trigger a slow request</button>
+        <span class="spacer"></span>
+        <span class="obs-note" id="dev-note"></span>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<p class="sr-only" id="announcer" role="status" aria-live="polite"></p>
+<script src="/observability.js"></script>
+</body>
+</html>

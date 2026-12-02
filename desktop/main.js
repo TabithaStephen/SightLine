@@ -12,7 +12,10 @@
  *      rival — and leaves it running on quit, because it is not ours to stop.
  */
 
-const { app, BrowserWindow, Menu, shell, dialog, nativeImage, nativeTheme } = require('electron');
+const {
+  app, BrowserWindow, Menu, shell, dialog, nativeImage, nativeTheme,
+  systemPreferences, session,
+} = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -154,6 +157,104 @@ function stopChildren() {
 }
 
 /* ------------------------------------------------------------------ *
+ * Microphone
+ *
+ * Sightline can be spoken to, which on macOS means a TCC authorisation the
+ * system only grants after the user agrees. Left to chance, the very first
+ * attempt to listen pops a system dialog mid-conversation, or fails with an
+ * opaque error. So we ask deliberately, and if it has been refused we say so
+ * and offer to open the right settings pane.
+ * ------------------------------------------------------------------ */
+
+function micStatus() {
+  if (process.platform !== 'darwin') return 'granted';     // only macOS gates this
+  try { return systemPreferences.getMediaAccessStatus('microphone'); }
+  catch { return 'unknown'; }
+}
+
+/** Ask macOS, showing its own prompt. Resolves to true if we may listen. */
+async function ensureMicAccess() {
+  if (process.platform !== 'darwin') return true;
+  const status = micStatus();
+  if (status === 'granted') return true;
+  if (status === 'denied' || status === 'restricted') return false;
+  try { return await systemPreferences.askForMediaAccess('microphone'); }
+  catch { return false; }
+}
+
+function openMicSettings() {
+  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone')
+    .catch(() => { /* older macOS: the dialog text still tells them where to look */ });
+}
+
+async function showMicHelp() {
+  const status = micStatus();
+  if (status === 'granted') {
+    return dialog.showMessageBox(win, {
+      type: 'info', title: 'Microphone',
+      message: 'Sightline can hear you.',
+      detail: 'macOS has granted microphone access. Press the orb in the corner of the dashboard, '
+        + 'or the V key, and speak.',
+      buttons: ['Good'], noLink: true,
+    });
+  }
+  if (status === 'not-determined') {
+    const granted = await ensureMicAccess();
+    return dialog.showMessageBox(win, {
+      type: granted ? 'info' : 'warning', title: 'Microphone',
+      message: granted ? 'Sightline can now hear you.' : 'Microphone access was not granted.',
+      detail: granted
+        ? 'Press the orb in the corner of the dashboard, or the V key, and speak.'
+        : 'You can still type to Sightline. To enable speaking later, allow Sightline under '
+          + 'System Settings → Privacy & Security → Microphone.',
+      buttons: ['Got it'], noLink: true,
+    });
+  }
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning', title: 'Microphone',
+    message: 'macOS is blocking Sightline\'s microphone access.',
+    detail: 'Turn Sightline on under System Settings → Privacy & Security → Microphone, '
+      + 'then restart Sightline.\n\nEverything else works without it — you can type to Sightline instead.',
+    buttons: ['Open settings', 'Not now'], defaultId: 0, noLink: true,
+  });
+  if (r.response === 0) openMicSettings();
+  return r;
+}
+
+/**
+ * Decide permission requests from the window. Media is granted only to our own
+ * server, and only when macOS has authorised it; everything else is refused.
+ */
+function installPermissionHandler() {
+  session.defaultSession.setPermissionRequestHandler(async (contents, permission, callback) => {
+    const url = contents?.getURL?.() || '';
+    const ours = url.startsWith(API);
+
+    if (permission === 'media' || permission === 'audioCapture') {
+      if (!ours) { note(`[permission] refused ${permission} to ${url.slice(0, 60)}`); return callback(false); }
+      const ok = await ensureMicAccess();
+      note(`[permission] microphone ${ok ? 'granted' : 'refused by macOS'}`);
+      if (!ok && win) {
+        // Tell them why, instead of leaving a dead button.
+        showMicHelp();
+      }
+      return callback(ok);
+    }
+
+    // Sightline needs nothing else — no camera, no location, no notifications.
+    note(`[permission] refused ${permission}`);
+    callback(false);
+  });
+
+  session.defaultSession.setPermissionCheckHandler((contents, permission, origin) => {
+    if (permission === 'media' || permission === 'audioCapture') {
+      return String(origin || '').startsWith(API) && micStatus() === 'granted';
+    }
+    return false;
+  });
+}
+
+/* ------------------------------------------------------------------ *
  * Windows
  * ------------------------------------------------------------------ */
 
@@ -285,6 +386,7 @@ function buildMenu() {
         { label: 'Dashboard', accelerator: 'CmdOrCtrl+D', click: () => win?.loadURL(`${API}/app`) },
         { type: 'separator' },
         { label: 'Load the Chrome extension…', click: showExtensionHelp },
+        { label: 'Microphone access…', click: showMicHelp },
         {
           label: 'Where to put the ElevenLabs key…',
           click: () => dialog.showMessageBox(win, {
@@ -369,6 +471,8 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'darwin' && fs.existsSync(ICON)) {
       try { app.dock.setIcon(nativeImage.createFromPath(ICON)); } catch { /* not fatal */ }
     }
+    installPermissionHandler();
+    note(`[paths] microphone: ${micStatus()}`);
     buildMenu();
     boot();
 

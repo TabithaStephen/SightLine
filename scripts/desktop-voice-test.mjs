@@ -56,27 +56,44 @@ if (!existsSync(ELECTRON)) {
   process.exit(1);
 }
 
-killStrays();
-await sleep(800);
+function launch() {
+  const p = spawn(ELECTRON, ['.', `--remote-debugging-port=${CDP_PORT}`], {
+    cwd: join(root, 'desktop'),
+    env: {
+      ...process.env,
+      SIGHTLINE_PORT: String(APP_PORT),
+      SIGHTLINE_DEMO_PORT: String(DEMO_PORT),
+      ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  p.exited = false;
+  p.on('exit', () => { p.exited = true; });
+  p.stdout.on('data', (d) => out.push(String(d)));
+  p.stderr.on('data', (d) => out.push(String(d)));
+  return p;
+}
 
-const app = spawn(ELECTRON, ['.', `--remote-debugging-port=${CDP_PORT}`], {
-  cwd: join(root, 'desktop'),
-  env: {
-    ...process.env,
-    SIGHTLINE_PORT: String(APP_PORT),
-    SIGHTLINE_DEMO_PORT: String(DEMO_PORT),
-    ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
-  },
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
 const out = [];
-app.stdout.on('data', (d) => out.push(String(d)));
-app.stderr.on('data', (d) => out.push(String(d)));
+killStrays();
+await sleep(1200);
+
+/* Electron allows one instance at a time, and the desktop suite that runs just
+   before this one may not have released the lock yet. The symptom is an
+   immediate silent exit, so retry once after clearing it properly. */
+let app = launch();
+let serverUp = await waitFor(() => up(`http://localhost:${APP_PORT}/api/health`), 20000);
+if (!serverUp && app.exited) {
+  out.push('[test] first launch exited immediately — clearing the single-instance lock and retrying\n');
+  killStrays();
+  await sleep(1500);
+  app = launch();
+  serverUp = await waitFor(() => up(`http://localhost:${APP_PORT}/api/health`), 25000);
+}
 
 let browser;
 try {
-  const serverUp = await waitFor(() => up(`http://localhost:${APP_PORT}/api/health`));
-  ok('the desktop app started its server', serverUp, out.join('').slice(-500));
+  ok('the desktop app started its server', serverUp, out.join('').slice(-600));
   if (!serverUp) throw new Error('server never came up');
 
   /* The app must hand the server a real .env path and a writable data dir. */

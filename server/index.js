@@ -22,6 +22,7 @@ import {
 } from './voice.js';
 import { transcribe, sttStatus } from './stt.js';
 import { respond, EXAMPLES } from './assistant.js';
+import { instrument, summary, onMetrics, heartbeat, normaliseRoute } from './metrics.js';
 import { getPreferences, setPreferences, recentActivity, clearActivity, logActivity, recentSessions, stats } from './db.js';
 import {
   createSession, getSession, getSessionByCode, latestSession, touch, destroySession,
@@ -31,6 +32,10 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 4517;
 const app = express();
+
+// First in the chain: every request this server handles gets timed, including
+// static files and 404s. /api/metrics/* excludes itself — see metrics.js.
+app.use(instrument());
 
 app.use(express.json({ limit: '1mb' }));
 // Microphone audio arrives as raw bytes on one route; this avoids pulling in
@@ -519,6 +524,57 @@ app.get('/api/voice/ready/:phrase', (req, res) => {
 });
 
 /* ================================================================== *
+ *  Observability
+ *
+ *  These endpoints are not themselves metered, so watching the dashboard
+ *  cannot inflate the numbers it is showing.
+ * ================================================================== */
+
+app.get('/api/metrics/summary', (_req, res) => res.json(summary()));
+
+/** Live updates, pushed as traffic actually happens. */
+app.get('/api/metrics/stream', (req, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  const send = () => { try { res.write(`data: ${JSON.stringify(summary())}\n\n`); } catch { /* client gone */ } };
+  send();
+  const off = onMetrics(send);
+  const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* gone */ } }, 20_000);
+  req.on('close', () => { clearInterval(ping); off(); });
+});
+
+/**
+ * How a device says it is still here. Counting page views would make a closed
+ * tab look like a user forever; this expires on its own.
+ */
+app.post('/api/metrics/heartbeat', (req, res) => {
+  heartbeat(str(req.body?.deviceId, 64), req.headers['user-agent'] || '');
+  res.json({ ok: true });
+});
+
+/**
+ * A deliberately failing endpoint, for demonstrating error monitoring.
+ * It produces a REAL unhandled error and a real 500 — nothing is faked — and
+ * it exists only when dev tools are switched on.
+ */
+const DEV_TOOLS = process.env.NODE_ENV !== 'production' && process.env.SIGHTLINE_DEV_TOOLS !== '0';
+if (DEV_TOOLS) {
+  app.all('/api/dev/boom', (req, _res) => {
+    logActivity({ event: 'dev.error_triggered', detail: 'deliberate test error' });
+    throw new Error('Deliberate test error from /api/dev/boom');
+  });
+  app.get('/api/dev/slow', async (_req, res) => {
+    await new Promise((r) => setTimeout(r, 450 + Math.random() * 350));
+    res.json({ ok: true, note: 'A deliberately slow endpoint, for latency charts.' });
+  });
+}
+app.get('/api/dev/enabled', (_req, res) => res.json({ devTools: DEV_TOOLS }));
+
+/* ================================================================== *
  *  Static pages
  * ================================================================== */
 
@@ -527,6 +583,7 @@ const WEB = join(here, '..', 'web');
 // "/" is the welcome screen; the dashboard lives at "/app".
 app.get('/', (_req, res) => res.sendFile(join(WEB, 'welcome.html')));
 app.get('/app', (_req, res) => res.sendFile(join(WEB, 'index.html')));
+app.get('/observability', (_req, res) => res.sendFile(join(WEB, 'observability.html')));
 // A trailing slash would make the page's relative asset URLs resolve to /app/…
 app.get('/app/*', (_req, res) => res.redirect(301, '/app'));
 
@@ -536,6 +593,18 @@ app.use('/brand', express.static(join(here, '..', 'build', 'icons'), { maxAge: '
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'not_found' });
   res.sendFile(join(WEB, 'welcome.html'));
+});
+
+/**
+ * Anything that throws lands here. The response carries no stack, no message
+ * from the exception and nothing about the request — just that it failed — so
+ * an error cannot become a disclosure channel.
+ */
+app.use((err, req, res, _next) => {
+  const route = normaliseRoute(req.path);
+  console.error(`[error] ${req.method} ${route}:`, err?.message || err);
+  if (res.headersSent) return;
+  res.status(500).json({ error: 'server_error', message: 'Something went wrong on the Sightline server.' });
 });
 
 // Loopback only by default — this server holds a profile in memory and must

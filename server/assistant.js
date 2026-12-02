@@ -109,6 +109,26 @@ function fieldBySid(session, sid) {
   return (session?.fields || []).find((f) => f.sid === sid) || null;
 }
 
+/**
+ * Words that appear in ordinary questions and must never, on their own, decide
+ * which field is meant. Without this, "what is THIS field asking me?" matches
+ * a field whose label happens to contain "this" — and Sightline then
+ * confidently explains the wrong box to someone who cannot see the mistake.
+ */
+const STOPWORDS = new Set([
+  'this', 'that', 'these', 'those', 'what', 'which', 'field', 'fields', 'box', 'boxes',
+  'about', 'asking', 'asks', 'mean', 'means', 'here', 'there', 'they', 'them', 'your',
+  'with', 'from', 'have', 'does', 'should', 'would', 'could', 'will', 'need', 'needs',
+  'tell', 'explain', 'please', 'sightline', 'form', 'page', 'site', 'website', 'enter',
+  'type', 'into', 'value', 'values', 'thing', 'just', 'like', 'want', 'know', 'next',
+  'role', 'one', 'me', 'my', 'it', 'is', 'the', 'and', 'for', 'you',
+]);
+
+/** Does the user mean "the one I am in", rather than naming a field? */
+function isDeictic(t) {
+  return /\b(this|that|it|here)\b/.test(t) && !/\b(field|box)\s+(called|named)\b/.test(t);
+}
+
 /** Match words in the utterance against field names and categories. */
 function fieldByWords(session, text) {
   const t = norm(text);
@@ -117,21 +137,33 @@ function fieldByWords(session, text) {
     const name = norm(f.name);
     const cat = norm(f.categoryLabel || '');
     let score = 0;
-    if (name && t.includes(name)) score = name.length + 10;
-    else if (cat && t.includes(cat)) score = cat.length + 8;
+    // A full label or category present verbatim is a strong, safe signal.
+    if (name && name.length > 3 && t.includes(name)) score = name.length + 10;
+    else if (cat && cat.length > 3 && t.includes(cat)) score = cat.length + 8;
     else {
-      const words = name.split(' ').filter((w) => w.length > 3);
-      const hits = words.filter((w) => t.includes(w)).length;
-      if (hits) score = hits * 3;
+      // Otherwise only DISTINCTIVE words count. One is enough — "the password
+      // field" must find it — but a stopword like "this" never is, which is
+      // what made Sightline describe the wrong box.
+      const words = name.split(' ').filter((w) => w.length > 3 && !STOPWORDS.has(w));
+      const hits = words.filter((w) => new RegExp(`\\b${w}\\b`).test(t)).length;
+      if (hits) score = hits * 4 + (hits === words.length ? 2 : 0);
     }
     if (score && (!best || score > best.score)) best = { f, score };
   }
   return best?.f || null;
 }
 
-/** The field the user is most likely talking about right now. */
+/**
+ * The field the user is most likely talking about right now.
+ *
+ * If they said "this" or "that", the field they are actually in wins — a
+ * pronoun refers to where the cursor is, not to whichever label happens to
+ * share a word with the question.
+ */
 function focusField(session, currentSid, text) {
-  return fieldByWords(session, text) || fieldBySid(session, currentSid) || null;
+  const here = fieldBySid(session, currentSid);
+  if (here && isDeictic(norm(text))) return here;
+  return fieldByWords(session, text) || here || null;
 }
 
 /** The next thing worth the user's attention. */

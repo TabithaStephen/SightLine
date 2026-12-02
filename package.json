@@ -21,7 +21,9 @@
     "test:voice": "node scripts/voice-test.mjs",
     "icons": "node scripts/make-icons.mjs",
     "voice:check": "node scripts/voice-check.mjs",
-    "test:desktop-voice": "node scripts/desktop-voice-test.mjs"
+    "test:desktop-voice": "node scripts/desktop-voice-test.mjs",
+    "test:observability": "node scripts/observability-test.mjs",
+    "test:floating": "node scripts/floating-test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"
