@@ -25,6 +25,15 @@ const DEFAULT_MODEL = 'eleven_turbo_v2_5';
 const BASE = process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io';
 const MAX_CHARS = 1200;
 
+/**
+ * ElevenLabs takes output_format as a QUERY parameter, not a body field, and
+ * defaults to mp3_44100_128. We pin it so the bytes always match the
+ * `audio/mpeg` content type we hand the browser, and so a future change to
+ * their default cannot silently give us something the <audio> element or our
+ * .mp3 cache files would not accept.
+ */
+const OUTPUT_FORMAT = process.env.ELEVENLABS_OUTPUT_FORMAT || 'mp3_44100_128';
+
 export const WELCOME_SCRIPT = `Hello, I'm Sightline.
 
 The internet can be difficult to navigate when everything depends on what you can see.
@@ -36,6 +45,18 @@ I'll never fill anything without your permission. You stay in control, and I'll 
 Let's make the web a little easier, together.`;
 
 const key = () => (process.env.ELEVENLABS_API_KEY || '').trim();
+
+/**
+ * Belt and braces: strip the key from any text before it can be attached to an
+ * error, logged, or returned. ElevenLabs does not echo it, but a proxy or a
+ * future provider change might, and this is the one place that would see it.
+ */
+function scrub(text) {
+  const k = key();
+  let out = String(text ?? '');
+  if (k.length >= 8) out = out.split(k).join('[redacted]');
+  return out.replace(/xi-api-key['":\s]*[A-Za-z0-9_\-]{16,}/gi, 'xi-api-key [redacted]');
+}
 const voiceId = () => (process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE_ID).trim();
 const modelId = () => (process.env.ELEVENLABS_MODEL_ID || DEFAULT_MODEL).trim();
 
@@ -47,6 +68,7 @@ export function voiceStatus() {
     provider: 'ElevenLabs',
     voiceId: configured ? voiceId() : null,
     model: configured ? modelId() : null,
+    outputFormat: configured ? OUTPUT_FORMAT : null,
     cached: cachedClips(),
     reason: configured ? null : 'ELEVENLABS_API_KEY is not set on the server.',
     setupHint: configured ? null
@@ -92,7 +114,9 @@ export async function synthesise(text) {
 
   let res;
   try {
-    res = await fetch(`${BASE}/v1/text-to-speech/${encodeURIComponent(voiceId())}`, {
+    const url = `${BASE}/v1/text-to-speech/${encodeURIComponent(voiceId())}`
+      + `?output_format=${encodeURIComponent(OUTPUT_FORMAT)}`;
+    res = await fetch(url, {
       method: 'POST',
       headers: {
         'xi-api-key': apiKey,
@@ -114,14 +138,10 @@ export async function synthesise(text) {
   }
 
   if (!res.ok) {
-    // Read the body for a reason, but never echo anything that could carry a key.
+    // Read the body for a reason, but scrub it before it goes anywhere.
     let detail = '';
-    try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ }
-    const code = res.status === 401 ? 'bad_key' : res.status === 429 ? 'rate_limited' : 'provider_error';
-    const message = code === 'bad_key' ? 'ElevenLabs rejected the API key.'
-      : code === 'rate_limited' ? 'ElevenLabs rate limit reached. Try again shortly.'
-      : `ElevenLabs returned ${res.status}.`;
-    throw Object.assign(new Error(message), { code, status: res.status === 401 ? 503 : 502, detail });
+    try { detail = scrub((await res.text()).slice(0, 300)); } catch { /* ignore */ }
+    throw providerError(res.status, detail);
   }
 
   const audio = Buffer.from(await res.arrayBuffer());
@@ -131,6 +151,116 @@ export async function synthesise(text) {
 
   try { writeFileSync(join(CACHE_DIR, `${cacheKey(clean)}.mp3`), audio); } catch { /* cache is a nicety */ }
   return { audio, cached: false };
+}
+
+/**
+ * Turn an ElevenLabs HTTP status into something a person can act on.
+ * `status` is what WE return to our own client; 503 means "configuration
+ * problem, tell the user how to fix it", 502 means "their end, try later".
+ */
+function providerError(httpStatus, detail = '') {
+  const map = {
+    400: ['bad_request', 'ElevenLabs rejected the request.', 502],
+    401: ['bad_key', 'ElevenLabs rejected the API key. Check ELEVENLABS_API_KEY in .env.', 503],
+    402: ['paid_plan_required',
+          'This ElevenLabs voice or model needs a paid plan on your account.', 503],
+    403: ['forbidden', 'Your ElevenLabs account is not allowed to use this voice or model.', 503],
+    404: ['voice_not_found',
+          'ElevenLabs has no voice with that id. Check ELEVENLABS_VOICE_ID in .env.', 503],
+    422: ['invalid_config',
+          'ElevenLabs rejected the voice or model settings. Check ELEVENLABS_VOICE_ID and ELEVENLABS_MODEL_ID.', 503],
+    429: ['rate_limited', 'ElevenLabs rate limit reached. Try again shortly.', 502],
+  };
+  const [code, message, status] = map[httpStatus]
+    || ['provider_error', `ElevenLabs returned ${httpStatus}.`, 502];
+
+  const hints = {
+    bad_key: 'Put a valid key in .env as ELEVENLABS_API_KEY, then restart Sightline.',
+    paid_plan_required: 'Either upgrade the ElevenLabs plan, or set ELEVENLABS_VOICE_ID in .env to a voice your plan includes.',
+    forbidden: 'Set ELEVENLABS_VOICE_ID in .env to a voice your plan includes, then restart Sightline.',
+    voice_not_found: 'Set ELEVENLABS_VOICE_ID in .env to an id from your ElevenLabs voice library.',
+    invalid_config: 'Check ELEVENLABS_VOICE_ID and ELEVENLABS_MODEL_ID in .env.',
+  };
+  return Object.assign(new Error(message), {
+    code, status, detail, providerStatus: httpStatus,
+    ...(hints[code] ? { setupHint: hints[code] } : {}),
+  });
+}
+
+/**
+ * Check the configuration against ElevenLabs without generating any audio:
+ * is the key accepted, does the configured voice exist for this account, is
+ * the model available? Returns facts only — never the key, never the account
+ * holder's details.
+ */
+export async function verifyConnection() {
+  const out = {
+    configured: key().length > 0,
+    keyAccepted: null,
+    voiceId: voiceId(),
+    voiceFound: null,
+    voiceName: null,
+    modelId: modelId(),
+    modelFound: null,
+    outputFormat: OUTPUT_FORMAT,
+    tier: null,
+    charactersRemaining: null,
+    problems: [],
+  };
+  if (!out.configured) {
+    out.problems.push('ELEVENLABS_API_KEY is not set.');
+    return out;
+  }
+
+  const call = async (path) => {
+    const res = await fetch(`${BASE}${path}`, {
+      headers: { 'xi-api-key': key(), Accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    return { ok: res.ok, status: res.status, json: res.ok ? await res.json().catch(() => null) : null };
+  };
+
+  // 1. Does the key work at all?
+  try {
+    const user = await call('/v1/user/subscription');
+    out.keyAccepted = user.ok;
+    if (user.ok && user.json) {
+      out.tier = typeof user.json.tier === 'string' ? user.json.tier : null;
+      const used = Number(user.json.character_count);
+      const limit = Number(user.json.character_limit);
+      if (Number.isFinite(used) && Number.isFinite(limit)) out.charactersRemaining = Math.max(0, limit - used);
+    } else {
+      out.problems.push(providerError(user.status).message);
+      return out;                       // nothing else will work either
+    }
+  } catch {
+    out.problems.push('Could not reach ElevenLabs.');
+    return out;
+  }
+
+  // 2. Does the configured voice exist for this account?
+  try {
+    const voice = await call(`/v1/voices/${encodeURIComponent(voiceId())}`);
+    out.voiceFound = voice.ok;
+    if (voice.ok) out.voiceName = typeof voice.json?.name === 'string' ? voice.json.name : null;
+    else out.problems.push(providerError(voice.status).message);
+  } catch { out.problems.push('Could not check the voice.'); }
+
+  // 3. Is the model available and able to speak?
+  try {
+    const models = await call('/v1/models');
+    if (models.ok && Array.isArray(models.json)) {
+      const m = models.json.find((x) => x?.model_id === modelId());
+      out.modelFound = !!m && m.can_do_text_to_speech !== false;
+      if (!m) {
+        out.problems.push(`Model "${modelId()}" is not in your ElevenLabs model list.`);
+      } else if (m.can_do_text_to_speech === false) {
+        out.problems.push(`Model "${modelId()}" cannot do text to speech.`);
+      }
+    }
+  } catch { /* the model list is a nicety; a failed TTS call will say more */ }
+
+  return out;
 }
 
 /** Phrases Sightline may be asked to speak. Arbitrary text is not accepted. */

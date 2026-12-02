@@ -128,7 +128,19 @@ ElevenLabs API key:
 
 ```bash
 cp .env.example .env     # then put your key in ELEVENLABS_API_KEY
+npm run voice:check      # confirms the key, the voice and the model
 ```
+
+`npm run voice:check` contacts ElevenLabs and reports whether the key is
+accepted, whether the configured voice exists on your account, whether the
+model can speak, your remaining character quota, and then generates and caches
+the real welcome clip. It never prints the key.
+
+The voice is **Rachel** (`21m00Tcm4TlvDq8ikWAM`), ElevenLabs' calm narration
+voice, with `eleven_turbo_v2_5` and `mp3_44100_128`. Override any of them in
+`.env` with `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID` and
+`ELEVENLABS_OUTPUT_FORMAT` — Rachel needs a paid plan on some accounts, and if
+yours refuses her Sightline says so and names the variable to change.
 
 The key is read by the Sightline server and **never reaches the browser**. The
 page asks the server for a named phrase (`welcome`), and the server calls
@@ -157,14 +169,16 @@ npm run test:ext      #  23 — extension package: manifest, permissions, safety
 npm run test:api      #  45 — API end-to-end, impersonating the extension
 npm run test:browser  #  96 — real Chrome, real content script, the React demo site
 npm run test:legacy   #  45 — real Chrome against an awkward plain-HTML page
-npm run test:voice    #  56 — ElevenLabs proxy + the welcome screen in a browser
+npm run test:voice    #  77 — ElevenLabs proxy + the welcome screen in a browser
 npm run test:desktop  #  25 — the real Electron app: startup, single instance, shutdown
 ```
 
 The voice suite runs a stand-in ElevenLabs server, so the whole proxy path is
 exercised without a real key: the key is read from the environment, sent in the
-right header, never reaches any page or log, audio is cached, and unknown or
-arbitrary phrases are refused.
+right `xi-api-key` header, never reaches any page, response or log, the audio
+format is pinned as a query parameter, audio is cached, unknown or arbitrary
+phrases are refused, and every provider failure a real key can hit (401, 402,
+404, 422, 429) becomes a plain message naming the `.env` variable to change.
 
 The browser suites run the unmodified `extension/content.js` in real Chrome and
 then check the page's DOM independently of Sightline's own report, so a field

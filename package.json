@@ -19,7 +19,8 @@
     "test:api": "node scripts/smoke-test.mjs",
     "test:desktop": "node scripts/desktop-test.mjs",
     "test:voice": "node scripts/voice-test.mjs",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "voice:check": "node scripts/voice-check.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

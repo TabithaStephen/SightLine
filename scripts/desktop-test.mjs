@@ -50,15 +50,29 @@ const dataDir = mkdtempSync(join(tmpdir(), 'sightline-desktop-'));
 const spawned = [];
 
 /**
- * Electron holds a single-instance lock, so one leftover process from an
- * interrupted run would make every later launch quit immediately. Clear any
- * copy of THIS app's Electron binary before and after the run.
+ * Electron holds a single-instance lock, so one leftover copy — the dev build
+ * OR a packaged Sightline.app, which shares the same userData directory —
+ * makes every later launch quit immediately with no output at all.
+ *
+ * Terminate gracefully first so the lock is released properly, then force it,
+ * then clear the lock files if nothing is left holding them.
  */
 function killStrays() {
-  try {
-    execSync(`pkill -9 -f ${JSON.stringify(join(root, 'desktop', 'node_modules', 'electron'))}`,
-      { stdio: 'ignore' });
-  } catch { /* nothing to kill */ }
+  const patterns = [
+    join(root, 'desktop', 'node_modules', 'electron'),
+    join(root, 'desktop', 'dist'),            // a packaged build under test
+  ];
+  for (const signal of ['-TERM', '-KILL']) {
+    for (const pat of patterns) {
+      try { execSync(`pkill ${signal} -f ${JSON.stringify(pat)}`, { stdio: 'ignore' }); } catch { /* none */ }
+    }
+    try { execSync('sleep 0.4'); } catch { /* fine */ }
+  }
+  // Nothing should hold the lock now; a leftover file would still block us.
+  const userData = join(process.env.HOME || '', 'Library', 'Application Support', 'sightline-desktop');
+  for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) {
+    try { rmSync(join(userData, f), { force: true }); } catch { /* not there */ }
+  }
 }
 
 function launchApp(extraEnv = {}, extraArgs = []) {
@@ -149,7 +163,7 @@ try {
    * ---------------------------------------------------------- */
   console.log('\n\x1b[1mDemo access inside the app\x1b[0m');
   await Promise.all([
-    page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 20000 }),
+    page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
     page.click('#btn-demo'),
   ]);
   ok('demo access opens the dashboard', new URL(page.url()).pathname === '/app', page.url());

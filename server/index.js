@@ -16,7 +16,7 @@ loadEnv(); // reads .env before anything looks at process.env
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyseFields, spokenSummary, normaliseProfile, SAFETY_INFO } from './fields.js';
-import { voiceStatus, synthesise, cachedAudio, PHRASES } from './voice.js';
+import { voiceStatus, synthesise, cachedAudio, verifyConnection, PHRASES } from './voice.js';
 import { getPreferences, setPreferences, recentActivity, clearActivity, logActivity, recentSessions, stats } from './db.js';
 import {
   createSession, getSession, getSessionByCode, latestSession, touch, destroySession,
@@ -375,11 +375,31 @@ app.get('/api/voice/speak/:phrase', async (req, res) => {
     res.end(audio);
   } catch (err) {
     logActivity({ event: 'voice.failed', detail: String(err.code || 'error') });
+    // `err.detail` (the provider's raw body) is deliberately NOT sent on.
     res.status(err.status || 500).json({
       error: err.code || 'voice_error',
       message: err.message,
+      ...(err.setupHint ? { setupHint: err.setupHint } : {}),
       ...(err.code === 'not_configured' ? { setupHint: voiceStatus().setupHint } : {}),
     });
+  }
+});
+
+/**
+ * Verify the ElevenLabs setup without generating audio: is the key accepted,
+ * does the configured voice exist, is the model available? Facts only — the
+ * key itself is never part of the answer.
+ */
+app.get('/api/voice/check', async (_req, res) => {
+  try {
+    const report = await verifyConnection();
+    logActivity({
+      event: 'voice.check',
+      detail: `key=${report.keyAccepted} voice=${report.voiceFound} model=${report.modelFound}`,
+    });
+    res.json(report);
+  } catch (err) {
+    res.status(502).json({ error: 'check_failed', message: 'Could not check the ElevenLabs connection.' });
   }
 });
 

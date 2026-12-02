@@ -63,7 +63,10 @@ async function loadAudio() {
   if (!res.ok) {
     let body = {};
     try { body = await res.json(); } catch { /* not json */ }
-    throw Object.assign(new Error(body.message || `Voice request failed (${res.status})`), { code: body.error });
+    throw Object.assign(
+      new Error(body.message || `Voice request failed (${res.status})`),
+      { code: body.error, setupHint: body.setupHint },
+    );
   }
   const blob = await res.blob();
   state.objectUrl = URL.createObjectURL(blob);
@@ -109,7 +112,10 @@ async function play({ userGesture = false } = {}) {
       return;
     }
     if (err?.code === 'not_configured') return showSetupState();
-    say(err?.message || 'The voice could not be played. You can carry on without it.', 'bad');
+    // A configured-but-failing voice (wrong key, voice not on this plan, …):
+    // say exactly what is wrong and how to fix it, and leave the page usable.
+    say(`${err?.message || 'The voice could not be played.'}${err?.setupHint ? ` ${err.setupHint}` : ''} You can carry on without it.`, 'bad');
+    $('#btn-hear-label').textContent = 'Try again';
   }
 }
 

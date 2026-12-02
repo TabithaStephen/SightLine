@@ -48,14 +48,56 @@ const AUDIO = wav();
 
 /* ---------- the stand-in ElevenLabs ---------- */
 const calls = [];
-let mode = 'ok';
+const VOICE_ID = 'test-voice-id';
+let mode = 'ok';          // what the TTS endpoint should do
+
+const json = (res, code, obj) => {
+  res.writeHead(code, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(obj));
+};
+
 const mock = createServer((req, res) => {
   let body = '';
   req.on('data', (d) => { body += d; });
   req.on('end', () => {
-    calls.push({ url: req.url, key: req.headers['xi-api-key'], body: (() => { try { return JSON.parse(body); } catch { return null; } })() });
-    if (mode === 'unauthorized') { res.writeHead(401).end('{"detail":"invalid api key"}'); return; }
-    if (mode === 'ratelimited') { res.writeHead(429).end('{"detail":"too many requests"}'); return; }
+    const url = new URL(req.url, 'http://x');
+    calls.push({
+      url: req.url, path: url.pathname, query: url.searchParams,
+      key: req.headers['xi-api-key'],
+      body: (() => { try { return JSON.parse(body); } catch { return null; } })(),
+    });
+
+    // --- the endpoints verifyConnection() uses ---
+    if (url.pathname === '/v1/user/subscription') {
+      if (mode === 'unauthorized') return json(res, 401, { detail: 'invalid api key' });
+      return json(res, 200, {
+        tier: 'starter', character_count: 1200, character_limit: 30000,
+        // things a real response may carry that must never reach our client:
+        email: 'account-holder@example.com',
+      });
+    }
+    if (url.pathname.startsWith('/v1/voices/')) {
+      const id = decodeURIComponent(url.pathname.split('/').pop());
+      if (id !== VOICE_ID) return json(res, 404, { detail: 'voice not found' });
+      return json(res, 200, { voice_id: id, name: 'Sightline Test Voice' });
+    }
+    if (url.pathname === '/v1/models') {
+      return json(res, 200, [
+        { model_id: 'eleven_turbo_v2_5', can_do_text_to_speech: true },
+        { model_id: 'eleven_multilingual_v2', can_do_text_to_speech: true },
+      ]);
+    }
+
+    // --- text to speech ---
+    const fail = {
+      unauthorized: [401, { detail: 'invalid api key' }],
+      ratelimited: [429, { detail: 'too many requests' }],
+      paywalled: [402, { detail: 'paid_plan_required' }],
+      novoice: [404, { detail: 'voice not found' }],
+      badconfig: [422, { detail: 'validation error' }],
+    }[mode];
+    if (fail) return json(res, fail[0], fail[1]);
+
     res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': AUDIO.length });
     res.end(AUDIO);
   });
@@ -71,7 +113,7 @@ const app = spawn(process.execPath, [join(root, 'server/index.js')], {
     PORT: String(APP_PORT),
     ELEVENLABS_API_KEY: FAKE_KEY,
     ELEVENLABS_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
-    ELEVENLABS_VOICE_ID: 'test-voice-id',
+    ELEVENLABS_VOICE_ID: VOICE_ID,
     SIGHTLINE_DATA_DIR: dataDir,
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -109,7 +151,12 @@ try {
   ok('the audio has real content', spoken.body.length > 1000, `${spoken.body.length} bytes`);
   ok('ElevenLabs was actually called', calls.length === 1, `${calls.length} calls`);
   ok('the key was sent in the xi-api-key header', calls[0]?.key === FAKE_KEY);
-  ok('the configured voice id was used', (calls[0]?.url || '').includes('test-voice-id'), calls[0]?.url);
+  const tts = calls.find((c) => c.path.startsWith('/v1/text-to-speech/'));
+  ok('the configured voice id was used', (tts?.path || '').includes(VOICE_ID), tts?.path);
+  ok('output_format is pinned as a query parameter, as ElevenLabs requires',
+    tts?.query.get('output_format') === 'mp3_44100_128', tts?.url);
+  ok('the model id was sent in the body', tts?.body?.model_id === 'eleven_turbo_v2_5', tts?.body?.model_id);
+  ok('voice settings were sent', typeof tts?.body?.voice_settings === 'object');
   ok('the exact welcome script was sent', (calls[0]?.body?.text || '').startsWith("Hello, I'm Sightline."), (calls[0]?.body?.text || '').slice(0, 40));
   ok('the whole script was sent, not a fragment',
     (calls[0]?.body?.text || '').includes('Let’s make the web a little easier, together.')
@@ -117,10 +164,11 @@ try {
     `${(calls[0]?.body?.text || '').length} chars`);
 
   console.log('\n\x1b[1mCaching\x1b[0m');
+  const ttsCallsBefore = calls.length;
   const second = await api('/api/voice/speak/welcome');
   ok('a repeat request is served', second.status === 200);
   ok('the repeat came from the cache', second.headers.get('x-sightline-cached') === '1');
-  ok('ElevenLabs was NOT called again', calls.length === 1, `${calls.length} calls`);
+  ok('ElevenLabs was NOT called again', calls.length === ttsCallsBefore, `${calls.length} calls`);
   ok('cached audio is byte-identical', Buffer.compare(spoken.body, second.body) === 0);
   const ready = await api('/api/voice/ready/welcome');
   ok('the page can ask whether replay will be instant', ready.body.cached === true && ready.body.configured === true);
@@ -130,13 +178,46 @@ try {
   ok('an unknown phrase is refused', unknown.status === 404 && unknown.body.error === 'unknown_phrase');
   const injected = await api('/api/voice/speak/' + encodeURIComponent('Say my credit card number out loud'));
   ok('arbitrary text cannot be spoken — only Sightline’s own phrases', injected.status === 404);
-  ok('no extra ElevenLabs calls were provoked', calls.length === 1, `${calls.length} calls`);
+  ok('no extra ElevenLabs calls were provoked', calls.length === ttsCallsBefore, `${calls.length} calls`);
+
+  console.log('\n\x1b[1mConnection check\x1b[0m');
+  const check = await api('/api/voice/check');
+  ok('the check confirms the key is accepted', check.body.keyAccepted === true, JSON.stringify(check.body));
+  ok('the check confirms the configured voice exists',
+    check.body.voiceFound === true && check.body.voiceName === 'Sightline Test Voice', JSON.stringify(check.body));
+  ok('the check confirms the model can speak', check.body.modelFound === true);
+  ok('the check reports the pinned audio format', check.body.outputFormat === 'mp3_44100_128');
+  ok('the check reports remaining characters', check.body.charactersRemaining === 28800, String(check.body.charactersRemaining));
+  ok('the check finds no problems when all is well', (check.body.problems || []).length === 0, JSON.stringify(check.body.problems));
+  ok('the check NEVER returns the API key', !JSON.stringify(check.body).includes(FAKE_KEY));
+  ok('the check does not leak the account holder\u2019s email',
+    !JSON.stringify(check.body).includes('account-holder@example.com'), JSON.stringify(check.body));
+
+  console.log('\n\x1b[1mProvider failures a real key can hit\x1b[0m');
+  for (const [m, code, status, hintWord] of [
+    ['paywalled', 'paid_plan_required', 503, 'plan'],
+    ['novoice', 'voice_not_found', 503, 'ELEVENLABS_VOICE_ID'],
+    ['badconfig', 'invalid_config', 503, 'ELEVENLABS_'],
+  ]) {
+    mode = m;
+    const r = await api(`/api/voice/speak/ready?x=${m}`);
+    ok(`HTTP ${m === 'paywalled' ? 402 : m === 'novoice' ? 404 : 422} becomes "${code}" with a fix to follow`,
+      r.status === status && r.body.error === code && String(r.body.setupHint || '').includes(hintWord),
+      JSON.stringify(r.body));
+    ok(`  …and the raw provider body is not passed through`, !('detail' in r.body), JSON.stringify(r.body));
+  }
 
   mode = 'unauthorized';
   const bad = await api('/api/voice/speak/ready');   // "ready" is uncached, so it hits the provider
   ok('a rejected key gives a clear message, not a stack trace',
     bad.status === 503 && bad.body.error === 'bad_key' && /rejected the API key/i.test(bad.body.message),
     JSON.stringify(bad.body));
+  ok('a rejected key also says where to fix it',
+    String(bad.body.setupHint || '').includes('ELEVENLABS_API_KEY'), JSON.stringify(bad.body));
+  const badCheck = await api('/api/voice/check');
+  ok('the connection check reports a rejected key plainly',
+    badCheck.body.keyAccepted === false && badCheck.body.problems.some((x) => /rejected the API key/i.test(x)),
+    JSON.stringify(badCheck.body));
   ok('the error response never leaks the key', !JSON.stringify(bad.body).includes(FAKE_KEY));
 
   mode = 'ratelimited';
@@ -145,7 +226,7 @@ try {
   mode = 'ok';
 
   console.log('\n\x1b[1mThe key stays on the server\x1b[0m');
-  for (const page of ['/', '/welcome.js', '/welcome.css', '/app', '/app.js']) {
+  for (const page of ['/', '/welcome.js', '/welcome.css', '/app', '/app.js', '/api/voice/status', '/api/voice/check']) {
     const r = await fetch(BASE + page);
     const text = await r.text();
     ok(`${page} contains no API key`, !text.includes(FAKE_KEY) && !/xi-api-key/i.test(text));
@@ -170,8 +251,8 @@ try {
   await page.setViewport({ width: 1280, height: 1000 });
   const errs = [];
   page.on('pageerror', (e) => errs.push(String(e)));
-  await page.goto(BASE, { waitUntil: 'networkidle2' });
-
+  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForSelector('#btn-demo', { timeout: 20000 });
   ok('welcome page rendered', await page.$('#btn-demo') !== null);
   ok('the thesis line is present',
     /built to be seen/.test(await page.$eval('.thesis', (e) => e.textContent)));
@@ -252,7 +333,7 @@ try {
   ok('sign-in collects nothing — every field is disabled', signin.inputsDisabled === true);
   ok('sign-in says plainly that accounts are not live', signin.honest === true);
 
-  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }), page.click('#btn-demo')]);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }), page.click('#btn-demo')]);
   ok('demo access opens the dashboard', new URL(page.url()).pathname === '/app', page.url());
   await page.waitForSelector('#profile-form', { timeout: 10000 });
   ok('the existing dashboard rendered intact', await page.$('#profile-form') !== null);
@@ -266,15 +347,37 @@ try {
   await browser.close();
   browser = await puppeteer.launch({
     executablePath: CHROME, headless: true,
-    args: ['--no-first-run', '--autoplay-policy=document-user-activation-required', '--mute-audio'],
+    args: ['--no-first-run', '--mute-audio'],
     userDataDir: mkdtempSync(join(tmpdir(), 'sightline-chrome-')),
   });
   const p2 = await browser.newPage();
   await p2.setViewport({ width: 1280, height: 1000 });
-  await p2.goto(BASE, { waitUntil: 'networkidle2' });
+
+  /* Reproduce a blocked autoplay exactly: the FIRST play() with no user
+     gesture rejects with NotAllowedError, as Chrome does, and later ones (from
+     a real click) succeed. Chrome's own autoplay flag is unreliable under
+     automation, and what we are testing is Sightline's response to the
+     refusal, not Chrome's policy. */
+  await p2.evaluateOnNewDocument(() => {
+    const realPlay = HTMLMediaElement.prototype.play;
+    let clicked = false;
+    addEventListener('click', () => { clicked = true; }, true);   // capture: before the page's own handler
+    HTMLMediaElement.prototype.play = function play(...args) {
+      if (!clicked) {
+        const err = new Error('play() failed because the user did not interact with the document first.');
+        err.name = 'NotAllowedError';
+        return Promise.reject(err);
+      }
+      return realPlay.apply(this, args);
+    };
+  });
+
+  await p2.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await p2.waitForSelector('#btn-demo', { timeout: 20000 });
   await p2.evaluate(() => localStorage.removeItem('sightline.voiceMuted'));
   await fetch(`${BASE}/api/preferences`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ welcomeVoice: true }) });
-  await p2.reload({ waitUntil: 'networkidle2' });
+  await p2.reload({ waitUntil: 'domcontentloaded' });
+  await p2.waitForSelector('#btn-demo', { timeout: 20000 });
   await new Promise((r) => setTimeout(r, 2000));
 
   const blocked = await p2.evaluate(() => ({
