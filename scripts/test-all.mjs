@@ -27,6 +27,7 @@ const suites = [
   ['browser (legacy site)', 'scripts/legacy-test.mjs'],
   ['voice + welcome screen', 'scripts/voice-test.mjs'],
   ['desktop application', 'scripts/desktop-test.mjs'],
+  ['desktop voice playback', 'scripts/desktop-voice-test.mjs'],
 ];
 
 let failed = 0;

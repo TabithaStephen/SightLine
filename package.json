@@ -20,7 +20,8 @@
     "test:desktop": "node scripts/desktop-test.mjs",
     "test:voice": "node scripts/voice-test.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "voice:check": "node scripts/voice-check.mjs"
+    "voice:check": "node scripts/voice-check.mjs",
+    "test:desktop-voice": "node scripts/desktop-voice-test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

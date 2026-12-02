@@ -32,6 +32,43 @@ const DEMO = `http://localhost:${DEMO_PORT}`;
 const ICON = path.join(ROOT, 'build', 'icons', process.platform === 'win32' ? 'icon.ico' : 'icon-512.png');
 
 /* ------------------------------------------------------------------ *
+ * Where an INSTALLED Sightline keeps things.
+ *
+ * A packaged .app or .exe cannot use the project folder: there is no
+ * project folder, and writing inside the bundle is wrong (read-only on
+ * many installs, and wiped on update). So the desktop app decides these
+ * paths and passes them to the server.
+ * ------------------------------------------------------------------ */
+
+/** Writable home for the database and the cached voice clips. */
+function dataDir() {
+  if (process.env.SIGHTLINE_DATA_DIR) return process.env.SIGHTLINE_DATA_DIR;
+  return PACKAGED ? path.join(app.getPath('userData'), 'data') : path.join(ROOT, 'data');
+}
+
+/**
+ * Where the ElevenLabs key lives. Checked in order; the first that exists
+ * wins, and the first in the list is what we tell the user to create.
+ */
+function envCandidates() {
+  const list = [];
+  if (process.env.SIGHTLINE_ENV_FILE) list.push(process.env.SIGHTLINE_ENV_FILE);
+  if (PACKAGED) {
+    list.push(path.join(app.getPath('userData'), '.env'));        // the proper place once installed
+    list.push(path.join(path.dirname(app.getPath('exe')), '.env')); // beside a portable build
+    list.push(path.join(ROOT, '.env'));                            // inside the bundle, if someone put one there
+  } else {
+    list.push(path.join(ROOT, '.env'));                            // the project root, in development
+  }
+  return [...new Set(list)];
+}
+
+function envFile() {
+  const list = envCandidates();
+  return list.find((f) => fs.existsSync(f)) || list[0];
+}
+
+/* ------------------------------------------------------------------ *
  * State
  * ------------------------------------------------------------------ */
 const children = new Map();       // file -> ChildProcess, only ones WE started
@@ -67,7 +104,15 @@ function startChild(file, extraEnv = {}) {
     cwd: ROOT,
     // ELECTRON_RUN_AS_NODE makes the Electron binary behave as plain Node,
     // so a packaged app needs no separate Node installed.
-    env: { ...process.env, ...extraEnv, ELECTRON_RUN_AS_NODE: '1' },
+    env: {
+      ...process.env,
+      // The server has no idea it is inside an application bundle; tell it
+      // where the key and the writable data directory actually are.
+      SIGHTLINE_ENV_FILE: envFile(),
+      SIGHTLINE_DATA_DIR: dataDir(),
+      ...extraEnv,
+      ELECTRON_RUN_AS_NODE: '1',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const tag = (d) => String(d).split('\n').filter((l) => l.trim()).forEach((l) => note(`[${file}] ${l}`));
@@ -240,6 +285,27 @@ function buildMenu() {
         { label: 'Dashboard', accelerator: 'CmdOrCtrl+D', click: () => win?.loadURL(`${API}/app`) },
         { type: 'separator' },
         { label: 'Load the Chrome extension…', click: showExtensionHelp },
+        {
+          label: 'Where to put the ElevenLabs key…',
+          click: () => dialog.showMessageBox(win, {
+            type: 'info',
+            title: 'ElevenLabs voice',
+            message: fs.existsSync(envFile())
+              ? 'Sightline reads its ElevenLabs key from this file.'
+              : 'Sightline looks for its ElevenLabs key here.',
+            detail: `${envFile()}\n\nPut this line in it:\n   ELEVENLABS_API_KEY=your_key\n\n`
+              + 'Then restart Sightline. Without a key everything else still works — '
+              + 'only the spoken introduction is unavailable.',
+            buttons: ['Got it', 'Show me the folder'],
+            defaultId: 0,
+            noLink: true,
+          }).then((r) => {
+            if (r.response !== 1) return;
+            const dir = path.dirname(envFile());
+            try { fs.mkdirSync(dir, { recursive: true }); } catch { /* ignore */ }
+            shell.openPath(dir);
+          }),
+        },
         { label: 'Open the practice form', click: () => shell.openExternal(DEMO) },
         { type: 'separator' },
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => win?.reload() },
@@ -297,6 +363,9 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark';
     app.setName('Sightline');
+    try { fs.mkdirSync(dataDir(), { recursive: true }); } catch { /* the server will report it */ }
+    note(`[paths] data: ${dataDir()}`);
+    note(`[paths] .env: ${envFile()}${fs.existsSync(envFile()) ? '' : ' (not present yet)'}`);
     if (process.platform === 'darwin' && fs.existsSync(ICON)) {
       try { app.dock.setIcon(nativeImage.createFromPath(ICON)); } catch { /* not fatal */ }
     }

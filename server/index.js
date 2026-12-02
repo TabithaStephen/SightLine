@@ -16,7 +16,7 @@ loadEnv(); // reads .env before anything looks at process.env
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyseFields, spokenSummary, normaliseProfile, SAFETY_INFO } from './fields.js';
-import { voiceStatus, synthesise, cachedAudio, verifyConnection, PHRASES } from './voice.js';
+import { voiceStatus, synthesise, cachedAudio, verifyConnection, voiceName, PHRASES } from './voice.js';
 import { getPreferences, setPreferences, recentActivity, clearActivity, logActivity, recentSessions, stats } from './db.js';
 import {
   createSession, getSession, getSessionByCode, latestSession, touch, destroySession,
@@ -354,7 +354,13 @@ app.post('/api/bridge/goodbye', (req, res) => {
  *  Voice (ElevenLabs) — the API key stays in this process
  * ================================================================== */
 
-app.get('/api/voice/status', (_req, res) => res.json(voiceStatus()));
+app.get('/api/voice/status', async (_req, res) => {
+  const status = voiceStatus();
+  // Resolve the voice's name so the welcome screen can show it immediately,
+  // rather than an id that means nothing. Cached after the first call.
+  if (status.configured) status.voiceName = await voiceName().catch(() => null);
+  res.json(status);
+});
 
 /**
  * Speak one of Sightline's own phrases. The client names a phrase; it cannot

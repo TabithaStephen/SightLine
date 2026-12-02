@@ -131,6 +131,18 @@ cp .env.example .env     # then put your key in ELEVENLABS_API_KEY
 npm run voice:check      # confirms the key, the voice and the model
 ```
 
+**Where the key goes depends on how you run Sightline.** The welcome screen
+always names the exact file, and so does
+*Sightline → Where to put the ElevenLabs key…* in the desktop menu bar:
+
+| How you run it | File |
+|---|---|
+| `npm start`, `npm run both`, or `cd desktop && npm start` | `.env` in the project root |
+| An installed/packaged build | `~/Library/Application Support/sightline-desktop/.env` (macOS) — a packaged app has no project folder, and must not write inside its own bundle |
+
+A packaged build also keeps its database and voice cache in that same
+directory, not inside the application bundle.
+
 `npm run voice:check` contacts ElevenLabs and reports whether the key is
 accepted, whether the configured voice exists on your account, whether the
 model can speak, your remaining character quota, and then generates and caches
@@ -169,9 +181,16 @@ npm run test:ext      #  23 — extension package: manifest, permissions, safety
 npm run test:api      #  45 — API end-to-end, impersonating the extension
 npm run test:browser  #  96 — real Chrome, real content script, the React demo site
 npm run test:legacy   #  45 — real Chrome against an awkward plain-HTML page
-npm run test:voice    #  77 — ElevenLabs proxy + the welcome screen in a browser
+npm run test:voice    #  93 — ElevenLabs proxy + the welcome screen, configured and not
 npm run test:desktop  #  25 — the real Electron app: startup, single instance, shutdown
+npm run test:desktop-voice  # 20 — real audio playing in the real desktop window
 ```
+
+`test:desktop-voice` uses whatever key is in `.env`. With one, it checks that
+an audio element really decodes and advances through ElevenLabs audio inside
+the Electron window, and that skip, replay and mute act on it. With no key, it
+checks the other half instead — that the setup instructions appear and name
+the right file — so it is meaningful either way.
 
 The voice suite runs a stand-in ElevenLabs server, so the whole proxy path is
 exercised without a real key: the key is read from the environment, sent in the

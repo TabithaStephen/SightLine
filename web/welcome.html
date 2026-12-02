@@ -90,11 +90,16 @@
       <span class="txt">Introduce Sightline aloud when it opens</span>
     </label>
 
+    <p class="voice-ready" id="voice-ready" hidden>
+      <span class="tick" aria-hidden="true">✓</span>
+      <span>ElevenLabs connected — <strong id="voice-name">voice</strong><span id="voice-cached-note"></span></span>
+    </p>
+
     <details class="setup" id="voice-setup" hidden>
       <summary>How to switch the voice on</summary>
       <p>Sightline speaks with ElevenLabs. It will not quietly swap in a robotic browser voice instead.</p>
       <ol>
-        <li>Create a file called <code>.env</code> in the Sightline folder.</li>
+        <li>Create this file: <code id="env-path">.env</code></li>
         <li>Put <code>ELEVENLABS_API_KEY=your_key</code> inside it.</li>
         <li>Restart Sightline.</li>
       </ol>

@@ -111,7 +111,7 @@ async function play({ userGesture = false } = {}) {
       $('#btn-hear').focus({ preventScroll: true });
       return;
     }
-    if (err?.code === 'not_configured') return showSetupState();
+    if (err?.code === 'not_configured') return showSetupState(state.status);
     // A configured-but-failing voice (wrong key, voice not on this plan, …):
     // say exactly what is wrong and how to fix it, and leave the page usable.
     say(`${err?.message || 'The voice could not be played.'}${err?.setupHint ? ` ${err.setupHint}` : ''} You can carry on without it.`, 'bad');
@@ -150,12 +150,29 @@ function markHeard() {
   }).catch(() => { /* a preference is not worth an error */ });
 }
 
-function showSetupState() {
+function showSetupState(status = {}) {
   state.configured = false;
   $('#voice-controls').hidden = true;
   $('#voice-pref').hidden = true;
+  $('#voice-ready').hidden = true;
   $('#voice-setup').hidden = false;
+  // Name the exact file. Once Sightline is installed this is NOT the project
+  // folder, so "create .env in the Sightline folder" would send people wrong.
+  if (status.envFile) $('#env-path').textContent = status.envFile;
   say('Sightline’s voice is not set up yet — it needs an ElevenLabs key. Everything else works.', 'warn');
+}
+
+/** Configured: say so, and say which voice, instead of showing setup steps. */
+function showReadyState(status = {}) {
+  $('#voice-setup').hidden = true;
+  $('#voice-controls').hidden = false;
+  $('#voice-pref').hidden = false;
+  $('#voice-ready').hidden = false;
+
+  const name = status.voiceName || status.voiceId || 'ElevenLabs voice';
+  $('#voice-name').textContent = name;
+  $('#voice-cached-note').textContent = status.cached > 0 ? ' · ready to play instantly' : '';
+  $('#voice-ready').title = [status.voiceId, status.model, status.outputFormat].filter(Boolean).join(' · ');
 }
 
 /* ================================================================
@@ -232,6 +249,7 @@ window.addEventListener('pagehide', releaseAudio);
     ]);
     state.prefs = prefs;
     state.configured = !!status.configured;
+    state.status = status;
 
     document.documentElement.dataset.contrast = prefs.highContrast === 'true' ? 'high' : 'normal';
     document.documentElement.dataset.motion = prefs.reduceMotion === 'true' ? 'reduce' : 'full';
@@ -245,11 +263,25 @@ window.addEventListener('pagehide', releaseAudio);
     return;
   }
 
-  if (!state.configured) return showSetupState();
+  if (!state.configured) return showSetupState(state.status);
 
-  $('#voice-controls').hidden = false;
-  $('#voice-pref').hidden = false;
+  showReadyState(state.status);
   say('Sightline can introduce itself.');
+
+  // Ask the server for the voice's real name — a friendly label beats an id.
+  // This is a nicety, so it must never hold up or break the page.
+  fetch('/api/voice/check')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((check) => {
+      if (!check) return;
+      if (check.keyAccepted === false || check.voiceFound === false) {
+        const why = (check.problems || [])[0] || 'ElevenLabs refused the current settings.';
+        say(`${why} You can carry on without the voice.`, 'bad');
+        return;
+      }
+      if (check.voiceName) showReadyState({ ...state.status, voiceName: check.voiceName });
+    })
+    .catch(() => { /* the welcome still works */ });
 
   const wantsVoice = state.prefs.welcomeVoice !== 'false' && !state.muted;
   if (!wantsVoice) {

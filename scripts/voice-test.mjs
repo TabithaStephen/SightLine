@@ -25,6 +25,7 @@ const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Conte
 const FAKE_KEY = 'sk_test_sightline_not_a_real_key_0000';
 const MOCK_PORT = 7742;
 const APP_PORT = 7743;
+const BARE_PORT = 7744;
 
 let pass = 0, fail = 0;
 const ok = (n, c, e = '') => { if (c) { pass++; console.log(`  \x1b[32m✓\x1b[0m ${n}`); } else { fail++; console.log(`  \x1b[31m✗ ${n}\x1b[0m${e ? `\n      ${e}` : ''}`); } };
@@ -48,6 +49,9 @@ const AUDIO = wav();
 
 /* ---------- the stand-in ElevenLabs ---------- */
 const calls = [];
+/** Only the text-to-speech calls: /api/voice/status now resolves the voice
+ *  name, which also reaches the stand-in server. */
+const ttsCalls = () => calls.filter((c) => c.path.startsWith('/v1/text-to-speech/'));
 const VOICE_ID = 'test-voice-id';
 let mode = 'ok';          // what the TTS endpoint should do
 
@@ -111,9 +115,13 @@ const app = spawn(process.execPath, [join(root, 'server/index.js')], {
   env: {
     ...process.env,
     PORT: String(APP_PORT),
+    // Point at a .env that does not exist, so the developer's real one cannot
+    // change what this suite tests.
+    SIGHTLINE_ENV_FILE: join(dataDir, 'no-such.env'),
     ELEVENLABS_API_KEY: FAKE_KEY,
     ELEVENLABS_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
     ELEVENLABS_VOICE_ID: VOICE_ID,
+    ELEVENLABS_MODEL_ID: 'eleven_turbo_v2_5',
     SIGHTLINE_DATA_DIR: dataDir,
   },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -145,30 +153,36 @@ try {
   ok('status reports the voice is configured', status.body.configured === true, JSON.stringify(status.body));
   ok('status names ElevenLabs as the provider', status.body.provider === 'ElevenLabs');
   ok('status NEVER contains the API key', !JSON.stringify(status.body).includes(FAKE_KEY), JSON.stringify(status.body));
+  ok('status resolves the voice\u2019s human name, not just the id',
+    status.body.voiceName === 'Sightline Test Voice', JSON.stringify(status.body.voiceName));
+  ok('status says which .env file the key is read from',
+    typeof status.body.envFile === 'string' && status.body.envFile.endsWith('.env'), status.body.envFile);
 
   const spoken = await api('/api/voice/speak/welcome');
   ok('speak returns audio', spoken.status === 200 && spoken.ct.includes('audio/mpeg'), `${spoken.status} ${spoken.ct}`);
   ok('the audio has real content', spoken.body.length > 1000, `${spoken.body.length} bytes`);
-  ok('ElevenLabs was actually called', calls.length === 1, `${calls.length} calls`);
-  ok('the key was sent in the xi-api-key header', calls[0]?.key === FAKE_KEY);
+  ok('ElevenLabs was actually called', ttsCalls().length === 1, `${ttsCalls().length} tts calls`);
+  ok('the key was sent in the xi-api-key header', ttsCalls()[0]?.key === FAKE_KEY);
   const tts = calls.find((c) => c.path.startsWith('/v1/text-to-speech/'));
   ok('the configured voice id was used', (tts?.path || '').includes(VOICE_ID), tts?.path);
   ok('output_format is pinned as a query parameter, as ElevenLabs requires',
     tts?.query.get('output_format') === 'mp3_44100_128', tts?.url);
   ok('the model id was sent in the body', tts?.body?.model_id === 'eleven_turbo_v2_5', tts?.body?.model_id);
   ok('voice settings were sent', typeof tts?.body?.voice_settings === 'object');
-  ok('the exact welcome script was sent', (calls[0]?.body?.text || '').startsWith("Hello, I'm Sightline."), (calls[0]?.body?.text || '').slice(0, 40));
+  ok('the exact welcome script was sent',
+    (ttsCalls()[0]?.body?.text || '').startsWith("Hello, I'm Sightline."),
+    (ttsCalls()[0]?.body?.text || '').slice(0, 40));
   ok('the whole script was sent, not a fragment',
-    (calls[0]?.body?.text || '').includes('Let’s make the web a little easier, together.')
-    || (calls[0]?.body?.text || '').includes("Let's make the web a little easier, together."),
-    `${(calls[0]?.body?.text || '').length} chars`);
+    (ttsCalls()[0]?.body?.text || '').includes('Let’s make the web a little easier, together.')
+    || (ttsCalls()[0]?.body?.text || '').includes("Let's make the web a little easier, together."),
+    `${(ttsCalls()[0]?.body?.text || '').length} chars`);
 
   console.log('\n\x1b[1mCaching\x1b[0m');
-  const ttsCallsBefore = calls.length;
+  const ttsCallsBefore = ttsCalls().length;
   const second = await api('/api/voice/speak/welcome');
   ok('a repeat request is served', second.status === 200);
   ok('the repeat came from the cache', second.headers.get('x-sightline-cached') === '1');
-  ok('ElevenLabs was NOT called again', calls.length === ttsCallsBefore, `${calls.length} calls`);
+  ok('ElevenLabs was NOT called again', ttsCalls().length === ttsCallsBefore, `${ttsCalls().length} tts calls`);
   ok('cached audio is byte-identical', Buffer.compare(spoken.body, second.body) === 0);
   const ready = await api('/api/voice/ready/welcome');
   ok('the page can ask whether replay will be instant', ready.body.cached === true && ready.body.configured === true);
@@ -178,7 +192,7 @@ try {
   ok('an unknown phrase is refused', unknown.status === 404 && unknown.body.error === 'unknown_phrase');
   const injected = await api('/api/voice/speak/' + encodeURIComponent('Say my credit card number out loud'));
   ok('arbitrary text cannot be spoken — only Sightline’s own phrases', injected.status === 404);
-  ok('no extra ElevenLabs calls were provoked', calls.length === ttsCallsBefore, `${calls.length} calls`);
+  ok('no extra ElevenLabs calls were provoked', ttsCalls().length === ttsCallsBefore, `${ttsCalls().length} tts calls`);
 
   console.log('\n\x1b[1mConnection check\x1b[0m');
   const check = await api('/api/voice/check');
@@ -262,6 +276,13 @@ try {
     await page.$eval('#voice-controls', (e) => getComputedStyle(e).display !== 'none'));
   ok('the setup state is hidden when configured',
     await page.$eval('#voice-setup', (e) => getComputedStyle(e).display === 'none'));
+  ok('the screen says ElevenLabs is connected',
+    await page.$eval('#voice-ready', (e) => getComputedStyle(e).display !== 'none'));
+  ok('the connected pill names the configured voice',
+    (await page.$eval('#voice-name', (e) => e.textContent.trim())) === 'Sightline Test Voice',
+    await page.$eval('#voice-name', (e) => e.textContent));
+  ok('it mentions the clip is cached and ready',
+    /ready to play/i.test(await page.$eval('#voice-cached-note', (e) => e.textContent)));
 
   await new Promise((r) => setTimeout(r, 1500));
   const playing = await page.evaluate(() => {
@@ -398,6 +419,59 @@ try {
     await p2.evaluate(() => document.getElementById('voice-state').textContent));
 
   ok('the user can still continue without the voice', await p2.$('#btn-demo') !== null);
+  /* ---------- genuinely no key: the other half of the contract ---------- */
+  console.log('\n\x1b[1mWith no key configured at all\x1b[0m');
+  const bareDir = mkdtempSync(join(tmpdir(), 'sightline-bare-'));
+  const missingEnv = join(bareDir, 'nowhere', '.env');     // deliberately does not exist
+  const bare = spawn(process.execPath, [join(root, 'server/index.js')], {
+    cwd: root,
+    env: {
+      ...process.env,
+      PORT: String(BARE_PORT),
+      SIGHTLINE_DATA_DIR: bareDir,
+      SIGHTLINE_ENV_FILE: missingEnv,
+      ELEVENLABS_API_KEY: '',          // explicitly empty, so the real .env cannot leak in
+      ELEVENLABS_VOICE_ID: '',
+      ELEVENLABS_MODEL_ID: '',
+    },
+    stdio: 'ignore',
+  });
+  const bareBase = `http://127.0.0.1:${BARE_PORT}`;
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`${bareBase}/api/health`)).ok) break; } catch { /* waiting */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  try {
+    const st = await (await fetch(`${bareBase}/api/voice/status`)).json();
+    ok('status reports it is not configured', st.configured === false, JSON.stringify(st));
+    ok('status points at the exact .env path to create', st.envFile === missingEnv, st.envFile);
+    ok('status says that file does not exist yet', st.envFileExists === false);
+    ok('the setup hint names that same path', String(st.setupHint || '').includes(missingEnv), st.setupHint);
+
+    const p3 = await browser.newPage();
+    await p3.setViewport({ width: 1280, height: 1000 });
+    await p3.goto(bareBase, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await p3.waitForSelector('#btn-demo', { timeout: 20000 });
+    await new Promise((r) => setTimeout(r, 1200));
+
+    const vis = (sel) => p3.$eval(sel, (e) => getComputedStyle(e).display !== 'none');
+    ok('the setup instructions are shown', await vis('#voice-setup'));
+    ok('the connected pill is hidden', !(await vis('#voice-ready')));
+    ok('voice controls are hidden', !(await vis('#voice-controls')));
+    ok('the instructions name the real file to create, not a generic folder',
+      (await p3.$eval('#env-path', (e) => e.textContent.trim())) === missingEnv,
+      await p3.$eval('#env-path', (e) => e.textContent));
+    ok('the instruction steps still have their text',
+      (await p3.$$eval('#voice-setup ol li', (ls) => ls.map((l) => l.textContent.trim()))).every((t) => t.length > 8),
+      JSON.stringify(await p3.$$eval('#voice-setup ol li', (ls) => ls.map((l) => l.textContent.trim()))));
+    ok('no browser speech was substituted',
+      await p3.evaluate(() => !window.speechSynthesis?.speaking));
+    ok('demo access still works with no voice', await p3.$('#btn-demo') !== null);
+  } finally {
+    bare.kill();
+    try { rmSync(bareDir, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
 } catch (err) {
   fail++;
   console.log(`\n  \x1b[31m✗ crashed:\x1b[0m ${err?.stack || err}`);

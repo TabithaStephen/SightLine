@@ -10,6 +10,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { envFileInUse } from './env.js';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,9 +61,37 @@ function scrub(text) {
 const voiceId = () => (process.env.ELEVENLABS_VOICE_ID || DEFAULT_VOICE_ID).trim();
 const modelId = () => (process.env.ELEVENLABS_MODEL_ID || DEFAULT_MODEL).trim();
 
+/**
+ * The configured voice's human name, looked up once and kept in memory.
+ * A friendly label beats an opaque id on the welcome screen, and resolving it
+ * also proves the key works. Returns null if it cannot be determined — the
+ * caller falls back to the id rather than showing nothing.
+ */
+let nameCache = { id: null, name: null };
+
+export async function voiceName() {
+  const id = voiceId();
+  if (nameCache.id === id) return nameCache.name;
+  if (!key()) return null;
+  try {
+    const res = await fetch(`${BASE}/v1/voices/${encodeURIComponent(id)}`, {
+      headers: { 'xi-api-key': key(), Accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) { nameCache = { id, name: null }; return null; }
+    const body = await res.json().catch(() => null);
+    const name = typeof body?.name === 'string' ? body.name : null;
+    nameCache = { id, name };
+    return name;
+  } catch {
+    return null;        // not cached: a transient failure should be retried
+  }
+}
+
 /** What the client is allowed to know: whether it will work, never the key. */
 export function voiceStatus() {
   const configured = key().length > 0;
+  const env = envFileInUse();
   return {
     configured,
     provider: 'ElevenLabs',
@@ -70,9 +99,13 @@ export function voiceStatus() {
     model: configured ? modelId() : null,
     outputFormat: configured ? OUTPUT_FORMAT : null,
     cached: cachedClips(),
+    // Where the key is read from — so the screen can name the exact file to
+    // create, which is not the project root once Sightline is installed.
+    envFile: env.path,
+    envFileExists: env.exists,
     reason: configured ? null : 'ELEVENLABS_API_KEY is not set on the server.',
     setupHint: configured ? null
-      : 'Create .env in the project root with ELEVENLABS_API_KEY=your_key, then restart Sightline.',
+      : `Add ELEVENLABS_API_KEY=your_key to ${env.path}, then restart Sightline.`,
   };
 }
 
