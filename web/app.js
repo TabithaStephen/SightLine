@@ -627,6 +627,33 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ================================================================
+   A narrow bridge for the voice assistant
+   ================================================================
+
+   The assistant must act through exactly the same approval APIs the buttons
+   use — no private path, no second code path for consent. */
+
+window.Sightline = {
+  sessionId: () => state.sessionId,
+  session: () => state.session,
+  refresh: async () => {
+    if (!state.sessionId) return null;
+    state.session = await api(`/api/sessions/${state.sessionId}`);
+    render();
+    return state.session;
+  },
+  approve: (sid, approved = true) =>
+    api(`/api/sessions/${state.sessionId}/approve`, { method: 'POST', body: JSON.stringify({ sids: [sid], approved }) }),
+  approveAll: () => approveAll(true),
+  fill: () => api(`/api/sessions/${state.sessionId}/fill`, { method: 'POST' }),
+  undo: () => api(`/api/sessions/${state.sessionId}/undo`, { method: 'POST' }),
+  highlight: (sid) =>
+    api(`/api/sessions/${state.sessionId}/highlight`, { method: 'POST', body: JSON.stringify({ sid }) }),
+  show,
+  toast,
+};
+
+/* ================================================================
    Boot
    ================================================================ */
 

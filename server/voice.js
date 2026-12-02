@@ -23,7 +23,7 @@ mkdirSync(CACHE_DIR, { recursive: true });
 const DEFAULT_VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
 const DEFAULT_MODEL = 'eleven_turbo_v2_5';
 
-const BASE = process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io';
+export const BASE = process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io';
 const MAX_CHARS = 1200;
 
 /**
@@ -45,14 +45,14 @@ I'll never fill anything without your permission. You stay in control, and I'll 
 
 Let's make the web a little easier, together.`;
 
-const key = () => (process.env.ELEVENLABS_API_KEY || '').trim();
+export const key = () => (process.env.ELEVENLABS_API_KEY || '').trim();
 
 /**
  * Belt and braces: strip the key from any text before it can be attached to an
  * error, logged, or returned. ElevenLabs does not echo it, but a proxy or a
  * future provider change might, and this is the one place that would see it.
  */
-function scrub(text) {
+export function scrub(text) {
   const k = key();
   let out = String(text ?? '');
   if (k.length >= 8) out = out.split(k).join('[redacted]');
@@ -191,7 +191,7 @@ export async function synthesise(text) {
  * `status` is what WE return to our own client; 503 means "configuration
  * problem, tell the user how to fix it", 502 means "their end, try later".
  */
-function providerError(httpStatus, detail = '') {
+export function providerError(httpStatus, detail = '') {
   const map = {
     400: ['bad_request', 'ElevenLabs rejected the request.', 502],
     401: ['bad_key', 'ElevenLabs rejected the API key. Check ELEVENLABS_API_KEY in .env.', 503],
@@ -301,3 +301,38 @@ export const PHRASES = {
   welcome: WELCOME_SCRIPT,
   ready: 'Sightline is ready. Your dashboard is open.',
 };
+
+/* ------------------------------------------------------------------ *
+ * Replies
+ *
+ * The assistant needs to speak sentences we compose at runtime, which the
+ * fixed PHRASES list cannot cover. Rather than open a "speak this text"
+ * endpoint — which would let the page turn our paid account into a general
+ * TTS service — the SERVER registers the text it just produced and hands back
+ * an id. The client can only ask for an id we issued.
+ * ------------------------------------------------------------------ */
+
+const replies = new Map();        // id -> { text, at }
+const REPLY_TTL = 15 * 60 * 1000;
+let replySeq = 0;
+
+export function registerReply(text) {
+  const clean = String(text || '').trim().slice(0, MAX_CHARS);
+  if (!clean) return null;
+  const id = `r${++replySeq}-${Math.random().toString(36).slice(2, 8)}`;
+  replies.set(id, { text: clean, at: Date.now() });
+
+  // Keep the table small and short-lived.
+  for (const [k, v] of replies) {
+    if (Date.now() - v.at > REPLY_TTL) replies.delete(k);
+  }
+  while (replies.size > 200) replies.delete(replies.keys().next().value);
+  return id;
+}
+
+export function replyText(id) {
+  const hit = replies.get(String(id));
+  if (!hit) return null;
+  if (Date.now() - hit.at > REPLY_TTL) { replies.delete(String(id)); return null; }
+  return hit.text;
+}

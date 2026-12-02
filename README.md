@@ -41,6 +41,34 @@ and tells you honestly what actually landed.
 8. It reads every field back and reports what truly landed — including anything the page rejected or reformatted.
 9. Filled fields are outlined on the page, and one press undoes everything.
 
+## Talking to it
+
+Sightline has a voice assistant that can hear you and answer about the form in
+front of you. Press the orb in the corner of the dashboard (or the **V** key),
+speak, and it answers aloud in the same ElevenLabs voice.
+
+| You say | What happens |
+|---|---|
+| "Explain this page" | Host, field count, how many are required, how many it can fill, how many are protected |
+| "What is this field asking me?" | Explains the field you are *actually* in — the extension reports focus |
+| "Why do they need it?" | Says plainly that the page does not say, and refuses to guess |
+| "What should I enter next?" | Names the next required field and moves focus to it |
+| "What would you put there?" | Reads the value from your profile, and asks for approval |
+| "Approve" / "Fill it in" / "Undo that" | Goes through the same consent APIs the buttons use |
+| "Speak slower" / "Repeat that" / "Stop" | Playback control |
+
+Everything it says is also written on screen, and anything you can say you can
+type — voice is never the only way in.
+
+**Why it is rules, not a language model.** Every sentence Sightline speaks
+about a form has to be traceable to something really in the page: a label, an
+input type, a maxlength, a required flag, an option list. A language model
+would fluently invent why a website wants your date of birth, and a blind user
+has no way to catch it. So the answers are composed from the harvested field
+data, and where the page does not say something — above all *why* information
+is wanted — Sightline says it does not know. The test suite asserts that it
+refuses to invent a motive.
+
 ## What it refuses to do
 
 These are hard limits in the code, enforced at the server **and** again inside
@@ -184,7 +212,14 @@ npm run test:legacy   #  45 — real Chrome against an awkward plain-HTML page
 npm run test:voice    #  93 — ElevenLabs proxy + the welcome screen, configured and not
 npm run test:desktop  #  25 — the real Electron app: startup, single instance, shutdown
 npm run test:desktop-voice  # 20 — real audio playing in the real desktop window
+npm run test:conversation   # 49 — two-way voice: real mic → STT → grounded answer → TTS
 ```
+
+`test:conversation` runs Chrome with a fake capture device, so MediaRecorder,
+the level meter, end-of-speech detection, the upload, the transcript, the
+answer and the spoken reply all genuinely execute. It also asserts the
+grounding rules: that Sightline refuses to invent a website's motives, admits
+when it cannot identify a field, and will not approve a protected one.
 
 `test:desktop-voice` uses whatever key is in `.env`. With one, it checks that
 an audio element really decodes and advances through ElevenLabs audio inside
@@ -297,10 +332,14 @@ than guessing.
 ```
 server/      Express API, SQLite, field-intelligence engine
   fields.js    classification, explanation, value matching, safety rules
+  assistant.js the conversational brain — grounded in harvested fields only
+  voice.js     ElevenLabs text-to-speech, caching, the reply register
+  stt.js       ElevenLabs speech-to-text
   db.js        SQLite — preferences and activity only, by design
   sessions.js  ephemeral in-memory sessions, 30-minute TTL
   index.js     REST API, SSE to the dashboard, long-poll bridge to the extension
 web/         welcome screen and dashboard (no build step — plain HTML, CSS, JS)
+  assistant.js the voice assistant: microphone, captions, transcript, controls
   welcome.*    the opening: thesis, spoken introduction, demo access
   index.html   the dashboard, served at /app
 build/icons/ generated app icons (.icns, .ico, PNG set) — `npm run icons`

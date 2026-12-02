@@ -16,7 +16,12 @@ loadEnv(); // reads .env before anything looks at process.env
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyseFields, spokenSummary, normaliseProfile, SAFETY_INFO } from './fields.js';
-import { voiceStatus, synthesise, cachedAudio, verifyConnection, voiceName, PHRASES } from './voice.js';
+import {
+  voiceStatus, synthesise, cachedAudio, verifyConnection, voiceName,
+  registerReply, replyText, PHRASES,
+} from './voice.js';
+import { transcribe, sttStatus } from './stt.js';
+import { respond, EXAMPLES } from './assistant.js';
 import { getPreferences, setPreferences, recentActivity, clearActivity, logActivity, recentSessions, stats } from './db.js';
 import {
   createSession, getSession, getSessionByCode, latestSession, touch, destroySession,
@@ -28,6 +33,9 @@ const PORT = Number(process.env.PORT) || 4517;
 const app = express();
 
 app.use(express.json({ limit: '1mb' }));
+// Microphone audio arrives as raw bytes on one route; this avoids pulling in
+// a multipart parser just to hand the bytes straight to ElevenLabs.
+app.use('/api/voice/listen', express.raw({ type: () => true, limit: '10mb' }));
 app.disable('x-powered-by');
 
 /* The extension's origin is chrome-extension://… and the demo site is a
@@ -61,6 +69,7 @@ function publicView(s) {
     fields: s.fields, summary: s.summary,
     spoken: s.summary ? spokenSummary(s.summary, s.host) : null,
     lastFillReport: s.lastFillReport, canUndo: s.canUndo,
+    currentFieldSid: s.currentFieldSid ?? null,
     events: s.events, seq: s.seq,
     updatedAt: s.updatedAt,
   };
@@ -195,6 +204,16 @@ app.post('/api/sessions/:id/undo', (req, res) => {
   addEvent(s, 'undo', 'Undo requested — restoring the page to how it was.');
   logActivity({ sessionId: s.id, event: 'fill.undo', host: s.host });
   res.json({ ok: true, ...publicView(s) });
+});
+
+/** Draw the user's attention to a field on the page. Reads nothing. */
+app.post('/api/sessions/:id/highlight', (req, res) => {
+  const s = session(req, res); if (!s) return;
+  const sid = str(req.body?.sid, 64);
+  if (!s.fields.some((f) => f.sid === sid)) return res.status(404).json({ error: 'field_not_found' });
+  pushCommand(s, 'highlight', { sid, focus: req.body?.focus !== false });
+  s.currentFieldSid = sid;
+  res.json({ ok: true });
 });
 
 app.post('/api/sessions/:id/rescan', (req, res) => {
@@ -340,6 +359,17 @@ app.post('/api/bridge/report', (req, res) => {
   res.json({ ok: true });
 });
 
+/** Which field the user is currently in, so "this field" has a referent. */
+app.post('/api/bridge/focus', (req, res) => {
+  const s = getSession(str(req.body?.sessionId, 64));
+  if (!s) return res.status(404).json({ error: 'session_not_found' });
+  const sid = str(req.body?.sid, 64);
+  const known = s.fields.some((f) => f.sid === sid);
+  s.currentFieldSid = known ? sid : null;
+  s.updatedAt = Date.now();
+  res.json({ ok: true, currentFieldSid: s.currentFieldSid });
+});
+
 /** The extension asks whether it should still be running. */
 app.post('/api/bridge/goodbye', (req, res) => {
   const s = getSession(str(req.body?.sessionId, 64));
@@ -406,6 +436,78 @@ app.get('/api/voice/check', async (_req, res) => {
     res.json(report);
   } catch (err) {
     res.status(502).json({ error: 'check_failed', message: 'Could not check the ElevenLabs connection.' });
+  }
+});
+
+/* ---------------- listening ---------------- */
+
+app.get('/api/voice/stt-status', (_req, res) => res.json(sttStatus()));
+
+/**
+ * One spoken utterance in, one transcript out. The audio is never stored and
+ * the words are never written to the activity log — only that it happened.
+ */
+app.post('/api/voice/listen', async (req, res) => {
+  try {
+    const audio = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const result = await transcribe(audio, req.headers['content-type'] || 'audio/webm');
+    logActivity({ event: 'voice.heard', count: Math.round(result.seconds || 0), detail: 'transcript not stored' });
+    res.json(result);
+  } catch (err) {
+    logActivity({ event: 'voice.listen_failed', detail: String(err.code || 'error') });
+    res.status(err.status || 500).json({
+      error: err.code || 'stt_error',
+      message: err.message,
+      ...(err.setupHint ? { setupHint: err.setupHint } : {}),
+    });
+  }
+});
+
+/* ---------------- the assistant ---------------- */
+
+app.get('/api/assistant/examples', (_req, res) => res.json({ examples: EXAMPLES }));
+
+/**
+ * Ask Sightline something about the form in front of you.
+ * The answer is composed from the live session, registered for speech, and
+ * returned with its id — the client can only ever ask us to speak an id we
+ * issued ourselves.
+ */
+app.post('/api/assistant/ask', (req, res) => {
+  const s = getSession(str(req.body?.sessionId, 64));
+  const text = str(req.body?.text, 500);
+  if (!text) return res.status(400).json({ error: 'empty', message: 'Nothing was said.' });
+
+  const view = s ? publicView(s) : null;
+  const answer = respond(text, view, { currentFieldSid: str(req.body?.currentFieldSid, 64) || s?.currentFieldSid });
+
+  if (s) {
+    addEvent(s, 'assistant', `Asked: “${text.slice(0, 80)}” → ${answer.intent}`);
+    touch(s);
+  }
+  logActivity({
+    sessionId: s?.id ?? null, event: 'assistant.asked', host: s?.host,
+    detail: `intent=${answer.intent}`,          // the question itself is not stored
+  });
+
+  res.json({ ...answer, replyId: answer.say ? registerReply(answer.say) : null });
+});
+
+/** Speak a reply the server composed. The id must be one we issued. */
+app.get('/api/voice/reply/:id', async (req, res) => {
+  const text = replyText(req.params.id);
+  if (!text) return res.status(404).json({ error: 'unknown_reply', message: 'That reply has expired.' });
+  try {
+    const { audio, cached } = await synthesise(text);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Content-Length', audio.length);
+    res.setHeader('X-Sightline-Cached', cached ? '1' : '0');
+    res.end(audio);
+  } catch (err) {
+    res.status(err.status || 500).json({
+      error: err.code || 'voice_error', message: err.message,
+      ...(err.setupHint ? { setupHint: err.setupHint } : {}),
+    });
   }
 });
 

@@ -480,3 +480,179 @@ ol.howto code {
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {
   animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important;
 }
+
+/* ============================================================
+   The Sightline assistant
+   A presence, not a chat widget: the same aperture mark as the
+   welcome screen, listening and speaking in the corner.
+   ============================================================ */
+
+.sl-assistant {
+  position: fixed; right: 26px; bottom: 26px; z-index: 250;
+  /* column-reverse keeps the orb pinned at the bottom and lets the panel grow
+     upward, so it can never run off the bottom of the window. */
+  display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 14px;
+  font-size: 0.875rem;
+}
+
+/* ---------- the orb ---------- */
+.sl-orb {
+  position: relative; width: 62px; height: 62px; flex: 0 0 62px;
+  border-radius: 50%; border: 1px solid rgba(167, 139, 250, 0.38);
+  background: radial-gradient(120% 120% at 32% 26%, #2a1f4d, #120e20 72%);
+  color: var(--violet); cursor: pointer; padding: 0;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), 0 0 28px rgba(139, 92, 246, 0.26);
+  transition: transform .2s var(--ease), box-shadow .3s var(--ease), border-color .3s;
+  display: grid; place-items: center;
+}
+.sl-orb:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 18px 48px rgba(0,0,0,.6), 0 0 38px rgba(139,92,246,.44); }
+.sl-orb:focus-visible { outline: 2.5px solid var(--violet); outline-offset: 4px; }
+.sl-orb-eye { width: 34px; height: 34px; position: relative; z-index: 2; }
+.sl-pupil { transform-origin: 24px 24px; transition: transform .3s var(--ease); }
+
+.sl-orb-rings { position: absolute; inset: -1px; border-radius: 50%; pointer-events: none; }
+.sl-orb-rings i {
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 1px solid rgba(167, 139, 250, 0.5); opacity: 0;
+}
+
+/* ---------- states ---------- */
+[data-state="listening"] .sl-orb { border-color: rgba(52, 211, 153, 0.6); color: #34d399; box-shadow: 0 14px 40px rgba(0,0,0,.55), 0 0 34px rgba(52,211,153,.4); }
+[data-state="listening"] .sl-orb-rings i { animation: sl-ripple 1.7s var(--ease) infinite; border-color: rgba(52,211,153,.6); }
+[data-state="listening"] .sl-orb-rings i:nth-child(2) { animation-delay: .57s; }
+[data-state="listening"] .sl-orb-rings i:nth-child(3) { animation-delay: 1.14s; }
+[data-state="listening"] .sl-pupil { transform: scale(1.3); }
+
+[data-state="processing"] .sl-orb { border-color: rgba(251, 191, 36, 0.6); color: #fbbf24; }
+[data-state="processing"] .sl-pupil { animation: sl-think 1s ease-in-out infinite; }
+
+[data-state="speaking"] .sl-orb { border-color: rgba(167, 139, 250, 0.75); box-shadow: 0 14px 40px rgba(0,0,0,.55), 0 0 42px rgba(139,92,246,.55); }
+[data-state="speaking"] .sl-orb-rings i { animation: sl-ripple 1.15s var(--ease) infinite; }
+[data-state="speaking"] .sl-orb-rings i:nth-child(2) { animation-delay: .38s; }
+[data-state="speaking"] .sl-orb-rings i:nth-child(3) { animation-delay: .76s; }
+[data-state="speaking"] .sl-pupil { animation: sl-pulse 1.15s ease-in-out infinite; }
+
+[data-state="error"] .sl-orb { border-color: rgba(251, 113, 133, 0.65); color: var(--bad); }
+
+@keyframes sl-ripple { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(1.75); opacity: 0; } }
+@keyframes sl-pulse  { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.76); } }
+@keyframes sl-think  { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
+
+/* ---------- the panel ---------- */
+.sl-panel {
+  width: min(400px, calc(100vw - 42px));
+  max-height: min(600px, calc(100vh - 140px));
+  display: flex; flex-direction: column;
+  background: linear-gradient(170deg, rgba(23, 19, 36, 0.97), rgba(11, 9, 18, 0.97));
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg), 0 0 38px rgba(139, 92, 246, 0.14);
+  backdrop-filter: blur(22px);
+  overflow: hidden;
+  animation: sl-in .34s var(--ease) both;
+}
+@keyframes sl-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+
+.sl-panel-head {
+  display: flex; align-items: center; gap: 9px;
+  padding: 13px 15px; border-bottom: 1px solid var(--line-2);
+  font-size: 0.775rem; font-weight: 600; letter-spacing: .03em;
+}
+.sl-state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: 0 0 7px; transition: background .3s, box-shadow .3s; }
+[data-state="listening"] .sl-state-dot { background: var(--ok); box-shadow: 0 0 9px var(--ok); }
+[data-state="processing"] .sl-state-dot { background: var(--warn); box-shadow: 0 0 9px var(--warn); }
+[data-state="speaking"]  .sl-state-dot { background: var(--violet); box-shadow: 0 0 9px var(--violet); }
+[data-state="error"]     .sl-state-dot { background: var(--bad); box-shadow: 0 0 9px var(--bad); }
+.sl-state-text { flex: 1 1 auto; color: var(--ink-2); }
+.sl-x { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.95rem; padding: 2px 5px; border-radius: 6px; }
+.sl-x:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+
+/* ---------- conversation ---------- */
+.sl-thread { flex: 1 1 auto; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 11px; }
+.sl-hint { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+
+.sl-turn { max-width: 90%; padding: 10px 13px; border-radius: 13px; line-height: 1.6; font-size: 0.845rem; animation: sl-in .3s var(--ease) both; }
+.sl-turn.user {
+  align-self: flex-end; background: rgba(167, 139, 250, 0.16);
+  border: 1px solid rgba(167, 139, 250, 0.28); color: var(--ink);
+  border-bottom-right-radius: 5px;
+}
+.sl-turn.sl {
+  align-self: flex-start; background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--line-2); color: var(--ink-2);
+  border-bottom-left-radius: 5px;
+}
+.sl-turn.sl.live { border-color: rgba(167,139,250,.45); box-shadow: 0 0 0 1px rgba(167,139,250,.14); }
+.sl-turn.err { background: var(--bad-dim); border-color: rgba(251,113,133,.3); color: #ffb3c0; }
+.sl-turn .who { display: block; font-size: 0.62rem; text-transform: uppercase; letter-spacing: .11em; opacity: .6; margin-bottom: 4px; font-weight: 700; }
+.sl-turn.partial { opacity: .62; font-style: italic; }
+
+/* ---------- live waveform ---------- */
+.sl-wave { display: none; align-items: center; justify-content: center; gap: 3px; height: 30px; padding: 0 15px 4px; }
+[data-state="listening"] .sl-wave, [data-state="speaking"] .sl-wave { display: flex; }
+.sl-wave i {
+  width: 3px; height: 4px; border-radius: 2px; display: block;
+  background: linear-gradient(180deg, var(--lav), var(--violet-3));
+  transition: height .09s linear;
+}
+[data-state="speaking"] .sl-wave i { animation: sl-bar .95s ease-in-out infinite; }
+[data-state="speaking"] .sl-wave i:nth-child(3n) { animation-duration: 1.2s; }
+[data-state="speaking"] .sl-wave i:nth-child(4n) { animation-delay: .2s; }
+@keyframes sl-bar { 0%, 100% { height: 5px; } 50% { height: 22px; } }
+
+/* ---------- quick suggestions ---------- */
+.sl-quick { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 15px 10px; }
+.sl-chip {
+  padding: 6px 11px; border-radius: 999px; font-size: 0.735rem; font-weight: 550;
+  background: rgba(255,255,255,.05); border: 1px solid var(--line-2);
+  color: var(--ink-2); cursor: pointer; transition: background .18s, border-color .18s, color .18s;
+}
+.sl-chip:hover { background: rgba(167,139,250,.16); border-color: rgba(167,139,250,.36); color: #fff; }
+
+/* ---------- compose ---------- */
+.sl-compose { display: flex; gap: 8px; align-items: center; padding: 12px 15px; border-top: 1px solid var(--line-2); }
+.sl-mic, .sl-send {
+  flex: 0 0 auto; display: grid; place-items: center; cursor: pointer;
+  border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.05);
+  color: var(--ink); transition: background .18s, border-color .18s, transform .14s var(--ease);
+}
+.sl-mic { width: 40px; height: 40px; }
+.sl-send { width: 36px; height: 36px; }
+.sl-mic svg { width: 19px; height: 19px; fill: currentColor; }
+.sl-send svg { width: 15px; height: 15px; }
+.sl-mic:hover, .sl-send:hover { background: rgba(167,139,250,.18); border-color: rgba(167,139,250,.4); transform: translateY(-1px); }
+.sl-mic:focus-visible, .sl-send:focus-visible { outline: 2.5px solid var(--violet); outline-offset: 2px; }
+[data-state="listening"] .sl-mic {
+  background: linear-gradient(140deg, #34d399, #059669); border-color: transparent; color: #04231a;
+  box-shadow: 0 0 20px rgba(52,211,153,.45);
+}
+[data-state="listening"] .sl-mic svg { animation: sl-pulse 1.1s ease-in-out infinite; }
+.sl-mic:disabled, .sl-send:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+.sl-compose input {
+  flex: 1 1 auto; padding: 9px 12px; border-radius: 10px; font-size: 0.85rem;
+  background: rgba(7,6,11,.6); border: 1px solid var(--line-2); color: var(--ink);
+}
+.sl-compose input:focus-visible { border-color: var(--violet); box-shadow: 0 0 0 3px rgba(139,92,246,.17); outline: none; }
+
+/* ---------- tools ---------- */
+.sl-tools { display: flex; gap: 7px; padding: 0 15px 13px; }
+.sl-tool {
+  flex: 1 1 auto; padding: 7px 9px; border-radius: 9px; font-size: 0.735rem; font-weight: 580;
+  background: rgba(255,255,255,.045); border: 1px solid var(--line-2); color: var(--ink-2); cursor: pointer;
+  transition: background .18s, color .18s, border-color .18s;
+}
+.sl-tool:hover:not(:disabled) { background: rgba(167,139,250,.15); color: #fff; border-color: rgba(167,139,250,.34); }
+.sl-tool:disabled { opacity: .35; cursor: not-allowed; }
+
+@media (max-width: 560px) {
+  .sl-assistant { right: 14px; bottom: 14px; left: 14px; align-items: stretch; }
+  .sl-orb { align-self: flex-end; width: 54px; height: 54px; flex-basis: 54px; }
+  .sl-panel { width: 100%; max-height: calc(100vh - 130px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-orb-rings i, .sl-pupil, .sl-wave i { animation: none !important; }
+  .sl-panel, .sl-turn { animation-duration: .001ms !important; }
+}
+:root[data-motion="reduce"] .sl-orb-rings i,
+:root[data-motion="reduce"] .sl-pupil,
+:root[data-motion="reduce"] .sl-wave i { animation: none !important; }

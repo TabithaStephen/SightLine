@@ -38,6 +38,7 @@ export function createSession() {
     extensionConnected: false,
     lastFillReport: null,
     canUndo: false,
+    currentFieldSid: null,   // which field the user is in, reported by the extension
     commands: [],            // queue consumed by the extension bridge
     seq: 0,
     events: [],              // dashboard-facing event log for this session

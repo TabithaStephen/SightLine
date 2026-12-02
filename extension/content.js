@@ -406,6 +406,36 @@
   function removeBadge() { badge?.remove(); badge = null; }
 
   /* ---------------------------------------------------------------- *
+   * Focus tracking
+   *
+   * So that "what is this field?" has a referent. Only the field's own
+   * Sightline id is reported — never its contents, and never anything about
+   * the rest of the page.
+   * ---------------------------------------------------------------- */
+
+  let focusTracking = false;
+  let lastReportedSid = null;
+
+  function reportFocus(el) {
+    const sid = el && el.getAttribute ? el.getAttribute(ATTR) : null;
+    if (sid === lastReportedSid) return;
+    lastReportedSid = sid;
+    try {
+      chrome.runtime.sendMessage({ type: 'SL_FOCUS', sid: sid || null });
+    } catch { /* the worker may be asleep; the next focus will try again */ }
+  }
+
+  function startFocusTracking() {
+    if (focusTracking) return;
+    focusTracking = true;
+    document.addEventListener('focusin', (e) => reportFocus(e.target), true);
+    document.addEventListener('click', (e) => {
+      const f = e.target?.closest?.('input, select, textarea');
+      if (f) reportFocus(f);
+    }, true);
+  }
+
+  /* ---------------------------------------------------------------- *
    * Message handling — extension only. No page listeners, by design.
    * ---------------------------------------------------------------- */
 
@@ -419,6 +449,7 @@
 
         case 'SL_SCAN': {
           const fields = harvest();
+          startFocusTracking();
           setBadge('Sightline is reading this page', `${fields.length} field${fields.length === 1 ? '' : 's'} found · nothing filled yet`);
           reply({ ok: true, fields, pageUrl: location.href, pageTitle: document.title });
           return true;
@@ -456,6 +487,17 @@
           removeBadge();
           reply({ ok: true });
           return true;
+
+        case 'SL_HIGHLIGHT': {
+          // Draw the user's attention to one field the assistant is discussing.
+          const el = elBySid(msg.sid);
+          if (el) {
+            try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* ignore */ }
+            if (msg.focus !== false) { try { el.focus({ preventScroll: true }); } catch { /* ignore */ } }
+          }
+          reply({ ok: !!el });
+          return true;
+        }
 
         case 'SL_STATUS':
           setBadge(msg.title || 'Sightline', msg.sub || '', msg.tone || '');

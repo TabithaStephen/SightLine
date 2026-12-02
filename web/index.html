@@ -249,6 +249,7 @@
           <li><span class="ev">F</span><span class="de">Fill the approved fields</span></li>
           <li><span class="ev">U</span><span class="de">Undo the last fill</span></li>
           <li><span class="ev">R</span><span class="de">Read the summary aloud</span></li>
+          <li><span class="ev">V</span><span class="de">Talk to Sightline</span></li>
           <li><span class="ev">Escape</span><span class="de">Stop and discard everything</span></li>
         </ul>
       </div>
@@ -273,9 +274,65 @@
   </main>
 </div>
 
+<!-- ======================= Sightline assistant ======================= -->
+<div class="sl-assistant" id="assistant" data-state="idle">
+
+  <button class="sl-orb" id="orb" aria-expanded="false" aria-controls="assistant-panel"
+          title="Talk to Sightline (press V)">
+    <span class="sl-orb-rings" aria-hidden="true"><i></i><i></i><i></i></span>
+    <svg class="sl-orb-eye" viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="15" fill="none" stroke="currentColor" stroke-width="2.4" opacity=".85"/>
+      <circle class="sl-pupil" cx="24" cy="24" r="6" fill="currentColor"/>
+    </svg>
+    <span class="sr-only">Talk to Sightline</span>
+  </button>
+
+  <section class="sl-panel" id="assistant-panel" hidden aria-label="Sightline assistant">
+    <header class="sl-panel-head">
+      <span class="sl-state-dot" aria-hidden="true"></span>
+      <span class="sl-state-text" id="sl-state">Ready</span>
+      <button class="sl-x" id="sl-close" aria-label="Close the assistant">✕</button>
+    </header>
+
+    <div class="sl-thread" id="sl-thread" role="log" aria-live="polite" aria-label="Conversation">
+      <p class="sl-hint" id="sl-hint">
+        Ask me about the form on the page you are visiting. Try “explain this page”, or press the
+        microphone and speak.
+      </p>
+    </div>
+
+    <div class="sl-wave" id="sl-wave" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+
+    <div class="sl-quick" id="sl-quick"></div>
+
+    <form class="sl-compose" id="sl-compose">
+      <button type="button" class="sl-mic" id="sl-mic" aria-label="Speak to Sightline">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="sl-mic-body" d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/>
+          <path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <input type="text" id="sl-text" placeholder="…or type your question"
+             autocomplete="off" aria-label="Type a question for Sightline">
+      <button type="submit" class="sl-send" id="sl-send" aria-label="Send">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10l15-7-5 7 5 7z" fill="currentColor"/></svg>
+      </button>
+    </form>
+
+    <div class="sl-tools">
+      <button class="sl-tool" id="sl-stop" disabled>Stop speaking</button>
+      <button class="sl-tool" id="sl-repeat" disabled>Repeat</button>
+      <button class="sl-tool" id="sl-this-field">This field</button>
+    </div>
+  </section>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
 <p class="sr-only" id="announcer" role="status" aria-live="assertive"></p>
 
 <script src="/app.js"></script>
+<script src="/assistant.js"></script>
 </body>
 </html>

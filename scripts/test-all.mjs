@@ -28,6 +28,7 @@ const suites = [
   ['voice + welcome screen', 'scripts/voice-test.mjs'],
   ['desktop application', 'scripts/desktop-test.mjs'],
   ['desktop voice playback', 'scripts/desktop-voice-test.mjs'],
+  ['voice conversation', 'scripts/conversation-test.mjs'],
 ];
 
 let failed = 0;

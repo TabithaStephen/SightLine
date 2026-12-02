@@ -161,6 +161,11 @@ async function handleCommand(cmd) {
 
   if (cmd.type === 'rescan') { await scanNow(); return; }
 
+  if (cmd.type === 'highlight') {
+    await tabSend(state.tabId, { type: 'SL_HIGHLIGHT', sid: cmd.payload?.sid, focus: cmd.payload?.focus });
+    return;
+  }
+
   if (cmd.type === 'stop') {
     await tabSend(state.tabId, { type: 'SL_STOP' });
     await chrome.action.setBadgeText({ text: '' });
@@ -205,6 +210,21 @@ async function startPolling() {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // Ignore anything that did not come from our own extension pages.
   if (sender.id !== chrome.runtime.id) { reply({ ok: false, error: 'forbidden' }); return true; }
+
+  // The content script telling us which field the user is in. Fire and forget:
+  // it is a hint for the assistant, never worth an error.
+  if (msg?.type === 'SL_FOCUS') {
+    (async () => {
+      await loadState();
+      if (!state.sessionId) return;
+      await api('/api/bridge/focus', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId: state.sessionId, sid: msg.sid || null }),
+      }).catch(() => {});
+    })();
+    reply({ ok: true });
+    return true;
+  }
 
   (async () => {
     try {
